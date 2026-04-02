@@ -1,0 +1,88 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "ColumnSet",
+      "columns": [
+        {
+          "type": "Column",
+          "width": "auto",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "⚠️",
+              "size": "ExtraLarge"
+            }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "stretch",
+          "items": [
+            {
+              "type": "TextBlock",
+              "text": "Churn Risk Alert: ${account_name}",
+              "weight": "Bolder",
+              "size": "Large",
+              "wrap": true
+            },
+            {
+              "type": "TextBlock",
+              "text": "Risk Level: **${risk_level}** (Score: ${risk_score}/100)",
+              "spacing": "None",
+              "color": "Attention",
+              "wrap": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Volume Deviation", "value": "${deviation_pct}% vs forecast" },
+        { "title": "Weeks Declining", "value": "${weeks_declining}" },
+        { "title": "Confidence", "value": "${confidence}%" },
+        { "title": "Contract Renewal", "value": "${contract_renewal} (${days_to_renewal} days)" },
+        { "title": "Health Score", "value": "${health_score}/100" },
+        { "title": "Open Tickets", "value": "${open_tickets} (${critical_tickets} critical)" }
+      ]
+    },
+    {
+      "type": "TextBlock",
+      "text": "**Analysis**",
+      "weight": "Bolder",
+      "spacing": "Medium"
+    },
+    {
+      "type": "TextBlock",
+      "text": "${rationale}",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "text": "**Recommended Actions**",
+      "weight": "Bolder",
+      "spacing": "Medium"
+    },
+    {
+      "type": "TextBlock",
+      "text": "1. ${recommendation_1}\n2. ${recommendation_2}\n3. ${recommendation_3}",
+      "wrap": true
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "Open in CRM",
+      "url": "https://crm.example.com/accounts/${account_id}"
+    },
+    {
+      "type": "Action.OpenUrl",
+      "title": "Schedule Meeting",
+      "url": "https://outlook.office.com/calendar/compose?subject=EBR%3A%20${account_name}"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+[project]
+name = "mfm-contest-orchestrator"
+version = "0.1.0"
+description = "Proactive churn detection via Magentic multi-agent orchestration"
+requires-python = ">=3.10"
+dependencies = [
+    "agent-framework",
+    "agent-framework-foundry",
+    "agent-framework-orchestrations",
+    "azure-identity",
+    "httpx",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+]
+
+[project.scripts]
+investigate = "src.main:cli"
