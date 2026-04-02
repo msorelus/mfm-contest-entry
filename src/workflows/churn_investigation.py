@@ -135,6 +135,9 @@ async def run_investigation(
     current_agent: str | None = None
     current_text: list[str] = []
 
+    # Collect ALL streamed text for JSON recovery (independent of agent_outputs)
+    all_streamed_text: list[str] = []
+
     while not output_event:
         # Start or resume the workflow
         if pending_responses is not None:
@@ -162,6 +165,7 @@ async def run_investigation(
                         current_text = []
                     text_chunk = str(event.data)
                     current_text.append(text_chunk)
+                    all_streamed_text.append(text_chunk)
                     print(text_chunk, end="", flush=True)
 
                 # --- Plan review request (pauses the workflow) ---
@@ -226,33 +230,44 @@ async def run_investigation(
 
     # Prefer ReportGenerator's direct JSON output over the manager's prose
     # summary, since the manager tends to rewrite JSON as markdown.
+    # Check agent_outputs first, then fall back to all streamed text.
     rg_output = agent_outputs.get("ReportGenerator", "")
+    candidates = [rg_output, "".join(all_streamed_text)]
     print(f"\n🔍 Agent outputs captured: {list(agent_outputs.keys())}")
-    if rg_output and "{" in rg_output:
-        print(f"   ReportGenerator output length: {len(rg_output)} chars")
+
+    for source in candidates:
+        if not source or "{" not in source:
+            continue
         # Strip markdown code fences if present
         import re
-        clean = rg_output
-        fence_match = re.search(r"```(?:json)?\s*(\{.+)\s*```", clean, re.DOTALL)
-        if fence_match:
-            clean = fence_match.group(1)
-        # Find the outermost JSON object using brace counting
-        brace_start = clean.find("{")
-        if brace_start != -1:
+        fence_match = re.search(r"```(?:json)?\s*(\{.+)\s*```", source, re.DOTALL)
+        search_text = fence_match.group(1) if fence_match else source
+        # Find the LARGEST valid JSON object (likely the report)
+        best_json = None
+        brace_start = -1
+        while True:
+            brace_start = search_text.find("{", brace_start + 1)
+            if brace_start == -1:
+                break
             depth = 0
-            for i in range(brace_start, len(clean)):
-                if clean[i] == "{":
+            for i in range(brace_start, len(search_text)):
+                if search_text[i] == "{":
                     depth += 1
-                elif clean[i] == "}":
+                elif search_text[i] == "}":
                     depth -= 1
                     if depth == 0:
-                        candidate = clean[brace_start : i + 1]
+                        candidate = search_text[brace_start : i + 1]
                         try:
-                            json.loads(candidate)
-                            print(f"   ✅ Extracted valid JSON ({len(candidate)} chars)")
-                            return candidate
+                            parsed = json.loads(candidate)
+                            # Only consider objects with report-like keys
+                            if isinstance(parsed, dict) and "risk_score" in parsed:
+                                if best_json is None or len(candidate) > len(best_json):
+                                    best_json = candidate
                         except json.JSONDecodeError:
-                            print(f"   ⚠️ Found JSON-like block but invalid")
-                            break
+                            pass
+                        break
+        if best_json:
+            print(f"   ✅ Extracted valid JSON report ({len(best_json)} chars)")
+            return best_json
 
     return final_text or "No output generated."
