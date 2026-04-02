@@ -5,6 +5,7 @@ import json
 from typing import cast
 
 from agent_framework import AgentResponseUpdate, Message, WorkflowEvent
+from agent_framework.exceptions import ChatClientException
 from agent_framework.foundry import FoundryChatClient
 from agent_framework.orchestrations import (
     MagenticBuilder,
@@ -47,14 +48,13 @@ def build_task_prompt(account_id: str, transaction_data: str, account_name: str)
     return f"""\
 Investigate churn risk for account {account_id} ({account_name}).
 
-Transaction volume data (weekly, last {config.LOOKBACK_WEEKS} weeks):
+This account has been flagged for significant transaction volume decline over \
+the last {config.LOOKBACK_WEEKS} weeks.
 
-{transaction_data}
-
-This account has been flagged for significant transaction volume decline.
 Coordinate your team to:
 1. Statistically analyze the transaction volume decline (ForecastAnalyst) — \
-provide the data above for analysis.
+tell them to call get_transaction_data with account_id="{account_id}" to fetch \
+the CSV data, then analyze it with Code Interpreter.
 2. Pull internal account context (CRMIntelligence) — use account ID {account_id}.
 3. Research external factors for {account_name} (ContextResearcher).
 4. Produce a comprehensive churn risk report with risk score, rationale, \
@@ -119,6 +119,11 @@ async def run_investigation(
     pending_responses: dict[str, MagenticPlanReviewResponse] | None = None
     output_event: WorkflowEvent | None = None
 
+    # Collect all agent outputs for crash recovery
+    agent_outputs: dict[str, str] = {}
+    current_agent: str | None = None
+    current_text: list[str] = []
+
     while not output_event:
         # Start or resume the workflow
         if pending_responses is not None:
@@ -128,33 +133,53 @@ async def run_investigation(
 
         last_message_id: str | None = None
 
-        async for event in stream:
-            # --- Streaming agent output ---
-            if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
-                message_id = event.data.message_id
-                if message_id != last_message_id:
-                    if last_message_id is not None:
-                        print("\n")
-                    print(f"🤖 {event.executor_id}:", end=" ", flush=True)
-                    last_message_id = message_id
-                print(event.data, end="", flush=True)
+        try:
+            async for event in stream:
+                # --- Streaming agent output ---
+                if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
+                    message_id = event.data.message_id
+                    if message_id != last_message_id:
+                        # Save previous agent's output
+                        if current_agent and current_text:
+                            agent_outputs[current_agent] = "".join(current_text)
+                        if last_message_id is not None:
+                            print("\n")
+                        agent_name = event.executor_id or "Agent"
+                        print(f"\n{agent_name}:", end=" ", flush=True)
+                        last_message_id = message_id
+                        current_agent = agent_name
+                        current_text = []
+                    text_chunk = str(event.data)
+                    current_text.append(text_chunk)
+                    print(text_chunk, end="", flush=True)
 
-            # --- Plan review request (pauses the workflow) ---
-            elif (
-                event.type == "request_info"
-                and event.request_type is MagenticPlanReviewRequest
-            ):
-                pending_request = event
+                # --- Plan review request (pauses the workflow) ---
+                elif (
+                    event.type == "request_info"
+                    and event.request_type is MagenticPlanReviewRequest
+                ):
+                    pending_request = event
 
-            # --- Orchestrator progress events ---
-            elif event.type == "magentic_orchestrator":
-                if isinstance(event.data, MagenticProgressLedger):
-                    print(f"\n📊 [PROGRESS]")
-                    print(json.dumps(event.data.to_dict(), indent=2, default=str))
+                # --- Final output ---
+                elif event.type == "output":
+                    output_event = event
 
-            # --- Final output ---
-            elif event.type == "output":
-                output_event = event
+        except (ChatClientException, Exception) as exc:
+            # Save whatever agent text we were collecting
+            if current_agent and current_text:
+                agent_outputs[current_agent] = "".join(current_text)
+
+            print(f"\n\n⚠️  Workflow error: {type(exc).__name__}")
+
+            if agent_outputs:
+                print(f"   Recovered output from {len(agent_outputs)} agent(s): "
+                      f"{', '.join(agent_outputs.keys())}")
+                # Return combined partial results
+                parts = []
+                for agent_name, text in agent_outputs.items():
+                    parts.append(f"## {agent_name}\n{text}")
+                return "\n\n".join(parts)
+            raise
 
         # After the stream ends, handle any pending plan review
         pending_responses = None
@@ -164,9 +189,25 @@ async def run_investigation(
             pending_responses = {pending_request.request_id: response}
             pending_request = None
 
+    # Save last agent output
+    if current_agent and current_text:
+        agent_outputs[current_agent] = "".join(current_text)
+
     # Extract the final report
+    final_text = None
     if isinstance(output_event.data, list):
         messages = cast(list[Message], output_event.data)
-        return messages[-1].text if messages else "No output generated."
+        final_text = messages[-1].text if messages else None
+    else:
+        final_text = str(output_event.data)
 
-    return str(output_event.data)
+    # If the workflow terminated early (max rounds/resets), use captured agent
+    # outputs instead of the generic termination message.
+    if final_text and "terminated" in final_text.lower() and agent_outputs:
+        print(f"\n📦 Recovering output from {len(agent_outputs)} agent(s)")
+        parts = []
+        for name, text in agent_outputs.items():
+            parts.append(f"## {name}\n{text}")
+        return "\n\n".join(parts)
+
+    return final_text or "No output generated."

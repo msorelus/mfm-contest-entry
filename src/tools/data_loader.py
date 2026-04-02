@@ -1,6 +1,7 @@
 """Load and format transaction data for agent prompts."""
 
 import csv
+from typing import Annotated
 from pathlib import Path
 
 from src.config import DATA_DIR
@@ -29,17 +30,26 @@ def load_transaction_csv(account_id: str | None = None) -> str:
     if not rows:
         return f"No transaction data found for account {account_id}"
 
-    # Format as a clean markdown-style table for the LLM
-    header = "account_id | week_ending | transaction_count | transaction_value"
-    separator = "--- | --- | --- | ---"
-    lines = [header, separator]
+    # Format as CSV text so Code Interpreter can parse it directly
+    lines = ["account_id,week_ending,transaction_count,transaction_value"]
     for row in rows:
         lines.append(
-            f"{row['account_id']} | {row['week_ending']} | "
-            f"{row['transaction_count']} | {row['transaction_value']}"
+            f"{row['account_id']},{row['week_ending']},"
+            f"{row['transaction_count']},{row['transaction_value']}"
         )
 
     return "\n".join(lines)
+
+
+def get_transaction_data(
+    account_id: Annotated[str, "The account ID to fetch transaction data for, e.g. ACCT-001"],
+) -> str:
+    """Fetch weekly transaction volume data for an account as CSV text.
+
+    Returns CSV with columns: account_id, week_ending, transaction_count,
+    transaction_value. Use this data with pandas and io.StringIO for analysis.
+    """
+    return load_transaction_csv(account_id)
 
 
 def load_account_metadata(account_id: str) -> dict | None:

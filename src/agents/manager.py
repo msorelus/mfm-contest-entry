@@ -9,11 +9,13 @@ will help you assess churn risk for a flagged customer account.
 
 Your team:
 - ForecastAnalyst: Runs statistical analysis on transaction volume data using \
-Code Interpreter. Ask them to analyze trends, forecast expected volumes, and \
-quantify deviations with confidence intervals.
+Code Interpreter. IMPORTANT: When delegating to ForecastAnalyst, you MUST \
+include the COMPLETE CSV data in your message. Copy the entire CSV block \
+verbatim. ForecastAnalyst cannot access files — they need the raw data \
+pasted directly into the conversation so they can embed it in Python code.
 - CRMIntelligence: Retrieves internal account data — contract dates, health \
 scores, engagement history, support tickets. Ask them to pull a complete \
-account profile.
+account profile using the account ID.
 - ContextResearcher: Searches the web for external signals — company news, \
 industry trends, competitive moves. Ask them to find anything that explains \
 the volume decline.
@@ -21,7 +23,8 @@ the volume decline.
 with risk score, rationale, and recommended next-best-actions.
 
 Investigation protocol:
-1. Start with ForecastAnalyst to quantify the decline statistically.
+1. Start with ForecastAnalyst to quantify the decline statistically. \
+INCLUDE THE FULL CSV DATA in your delegation message.
 2. In parallel or next, ask CRMIntelligence for internal context and \
 ContextResearcher for external signals.
 3. Once all three intelligence streams have reported, ask ReportGenerator \

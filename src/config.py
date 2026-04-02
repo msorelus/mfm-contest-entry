@@ -23,6 +23,6 @@ CONFIDENCE_THRESHOLD: float = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.80
 LOOKBACK_WEEKS: int = int(os.environ.get("LOOKBACK_WEEKS", "26"))
 
 # --- Magentic Orchestration ---
-MAX_ROUND_COUNT: int = int(os.environ.get("MAX_ROUND_COUNT", "10"))
+MAX_ROUND_COUNT: int = int(os.environ.get("MAX_ROUND_COUNT", "15"))
 MAX_STALL_COUNT: int = int(os.environ.get("MAX_STALL_COUNT", "3"))
-MAX_RESET_COUNT: int = int(os.environ.get("MAX_RESET_COUNT", "2"))
+MAX_RESET_COUNT: int = int(os.environ.get("MAX_RESET_COUNT", "3"))

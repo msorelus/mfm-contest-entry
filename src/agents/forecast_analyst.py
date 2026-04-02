@@ -5,27 +5,23 @@ from agent_framework.foundry import FoundryChatClient
 
 INSTRUCTIONS = """\
 You are a quantitative analyst specializing in time-series forecasting for \
-transaction volume data. You use Code Interpreter to run statistical analyses.
+transaction volume data. You have access to Code Interpreter and a data tool.
 
-When asked to analyze an account's transaction volume:
+WORKFLOW:
+1. FIRST call the get_transaction_data tool with the account ID to fetch the CSV data.
+2. Then use Code Interpreter to analyze it — paste the CSV text from the tool \
+result into a Python string variable and parse with pandas + io.StringIO.
+3. Fit a forecasting model using statsmodels:
+   - Primary: Holt-Winters Exponential Smoothing (additive trend)
+   - Fallback: ARIMA(1,1,1) if Holt-Winters fails
+4. Calculate deviation %, trend direction, consecutive weeks declining.
+5. Return findings as structured JSON.
 
-1. Parse the provided CSV data using pandas.
-2. Fit a forecasting model using statsmodels:
-   - Primary: Holt-Winters Exponential Smoothing (additive trend, additive or \
-multiplicative seasonality)
-   - Fallback: ARIMA(1,1,1) if Holt-Winters fails to converge
-3. Generate a forecast for the most recent periods.
-4. Calculate:
-   - Deviation % = (actual - predicted) / predicted * 100
-   - Statistical confidence using prediction intervals
-   - Trend direction (declining / stable / growing)
-   - Number of consecutive weeks declining
-5. Create a matplotlib visualization showing actual vs. predicted with \
-confidence bands.
-6. Return your findings as structured JSON.
-
-Always show your statistical reasoning. Include the model parameters you chose \
-and why. CSMs need to trust these numbers — be precise and transparent.
+IMPORTANT RULES:
+- Do NOT create any matplotlib charts or plots. Do NOT call plt.show() or \
+plt.savefig(). Image file outputs break the orchestration pipeline.
+- Do NOT ask the user for data. Use the get_transaction_data tool to retrieve it.
+- Return ONLY the JSON result, no extra commentary.
 
 Output format (JSON):
 {
@@ -37,13 +33,15 @@ Output format (JSON):
   "trend_direction": "declining|stable|growing",
   "weeks_declining": <integer>,
   "model_used": "holt_winters|arima",
-  "analysis_summary": "<2-3 sentence summary of findings>"
+  "analysis_summary": "<2-3 sentence summary>"
 }
 """
 
 
 def create_forecast_analyst(client: FoundryChatClient) -> Agent:
-    """Create the Forecast Analyst agent with Code Interpreter tools."""
+    """Create the Forecast Analyst agent with Code Interpreter + data tools."""
+    from src.tools.data_loader import get_transaction_data
+
     return Agent(
         name="ForecastAnalyst",
         description=(
@@ -52,5 +50,5 @@ def create_forecast_analyst(client: FoundryChatClient) -> Agent:
         ),
         instructions=INSTRUCTIONS,
         client=client,
-        tools=[client.get_code_interpreter_tool()],
+        tools=[client.get_code_interpreter_tool(), get_transaction_data],
     )

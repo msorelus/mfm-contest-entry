@@ -9,8 +9,8 @@ def test_load_transaction_csv():
     assert "week_ending" in data
     assert "transaction_count" in data
     lines = data.strip().split("\n")
-    # header + separator + 26 data rows
-    assert len(lines) == 28
+    # header + 26 data rows (CSV format, no separator line)
+    assert len(lines) == 27
 
 
 def test_load_transaction_csv_no_filter():
