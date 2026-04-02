@@ -44,17 +44,28 @@ def build_workflow(client: FoundryChatClient):
 
 
 def build_task_prompt(account_id: str, transaction_data: str, account_name: str) -> str:
-    """Construct the investigation task prompt for the Magentic manager."""
+    """Construct the investigation task prompt for the Magentic manager.
+
+    Pre-computes statistical analysis so ForecastAnalyst doesn't need
+    function tools (avoiding conversation state corruption).
+    """
+    from src.tools.forecast_analysis import analyze_transaction_trends
+
+    # Pre-compute analysis — deterministic, instant, no API calls
+    analysis_json = analyze_transaction_trends(account_id)
+
     return f"""\
 Investigate churn risk for account {account_id} ({account_name}).
 
 This account has been flagged for significant transaction volume decline over \
 the last {config.LOOKBACK_WEEKS} weeks.
 
+PRE-COMPUTED STATISTICAL ANALYSIS (pass this verbatim to ForecastAnalyst):
+{analysis_json}
+
 Coordinate your team to:
-1. Statistically analyze the transaction volume decline (ForecastAnalyst) — \
-tell them to call get_transaction_data with account_id="{account_id}" to fetch \
-the CSV data, then analyze it with Code Interpreter.
+1. Review the statistical analysis above (ForecastAnalyst) — the analysis is \
+already computed; just pass the data above to ForecastAnalyst for interpretation.
 2. Pull internal account context (CRMIntelligence) — use account ID {account_id}.
 3. Research external factors for {account_name} (ContextResearcher).
 4. Produce a comprehensive churn risk report with risk score, rationale, \
@@ -179,7 +190,10 @@ async def run_investigation(
                 for agent_name, text in agent_outputs.items():
                     parts.append(f"## {agent_name}\n{text}")
                 return "\n\n".join(parts)
-            raise
+
+            # Even with no agent outputs, return the error info rather than crash
+            print("   No agent outputs recovered. Returning error summary.")
+            return f"Investigation error: {type(exc).__name__}: {exc}"
 
         # After the stream ends, handle any pending plan review
         pending_responses = None
@@ -209,5 +223,36 @@ async def run_investigation(
         for name, text in agent_outputs.items():
             parts.append(f"## {name}\n{text}")
         return "\n\n".join(parts)
+
+    # Prefer ReportGenerator's direct JSON output over the manager's prose
+    # summary, since the manager tends to rewrite JSON as markdown.
+    rg_output = agent_outputs.get("ReportGenerator", "")
+    print(f"\n🔍 Agent outputs captured: {list(agent_outputs.keys())}")
+    if rg_output and "{" in rg_output:
+        print(f"   ReportGenerator output length: {len(rg_output)} chars")
+        # Strip markdown code fences if present
+        import re
+        clean = rg_output
+        fence_match = re.search(r"```(?:json)?\s*(\{.+)\s*```", clean, re.DOTALL)
+        if fence_match:
+            clean = fence_match.group(1)
+        # Find the outermost JSON object using brace counting
+        brace_start = clean.find("{")
+        if brace_start != -1:
+            depth = 0
+            for i in range(brace_start, len(clean)):
+                if clean[i] == "{":
+                    depth += 1
+                elif clean[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        candidate = clean[brace_start : i + 1]
+                        try:
+                            json.loads(candidate)
+                            print(f"   ✅ Extracted valid JSON ({len(candidate)} chars)")
+                            return candidate
+                        except json.JSONDecodeError:
+                            print(f"   ⚠️ Found JSON-like block but invalid")
+                            break
 
     return final_text or "No output generated."

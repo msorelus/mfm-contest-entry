@@ -9,6 +9,8 @@ dependencies = [
     "agent-framework-orchestrations",
     "azure-identity",
     "httpx",
+    "numpy",
+    "pandas",
     "python-dotenv",
 ]
 

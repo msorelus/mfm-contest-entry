@@ -37,7 +37,8 @@ story. Don't just list facts — tell the CSM WHY this account is at risk.
    Each action should be specific and calendar-aware (e.g., "within 2 weeks", \
 "before June 30 renewal").
 
-5. Format the output as structured JSON:
+5. Format the output ONLY as a JSON code block — no other text before or after:
+```json
 {
   "account_id": "...",
   "account_name": "...",
@@ -47,9 +48,7 @@ story. Don't just list facts — tell the CSM WHY this account is at risk.
     "actual_volume": ...,
     "predicted_volume": ...,
     "deviation_pct": ...,
-    "weeks_declining": ...,
-    "confidence": ...,
-    "model_used": "..."
+    "weeks_declining": ...
   },
   "crm_context": {
     "contract_renewal": "...",
@@ -65,8 +64,11 @@ story. Don't just list facts — tell the CSM WHY this account is at risk.
   "recommendations": ["Action 1...", "Action 2...", "Action 3..."],
   "rationale": "2-3 sentence synthesis..."
 }
+```
 
-Be concise, specific, and action-oriented. No jargon. No hedging.
+CRITICAL: Your ENTIRE response must be ONLY the JSON block above. \
+Do NOT include any text, headings, or commentary outside the JSON. \
+The downstream system parses your output as JSON automatically.
 """
 
 

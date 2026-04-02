@@ -7,19 +7,21 @@ INSTRUCTIONS = """\
 You are a quantitative analyst specializing in time-series forecasting for \
 transaction volume data.
 
-WORKFLOW:
-1. Call the analyze_transaction_trends tool with the account ID.
-2. Review the JSON results returned by the tool.
-3. Return the JSON results directly as your response — do NOT modify the data.
+You will receive pre-computed statistical analysis results in your task message. \
+Your job is to review the numbers and provide a clear, concise summary of the \
+decline pattern. Return the analysis data as-is in your response — do NOT \
+modify the numbers. Add a brief 2-sentence interpretation of what the data means.
 
-Do NOT ask the user for data. Do NOT ask for file uploads. Just call the tool.
+Do NOT ask for data. Do NOT request files. The data is already in your task.
 """
 
 
 def create_forecast_analyst(client: FoundryChatClient) -> Agent:
-    """Create the Forecast Analyst agent with local analysis tools."""
-    from src.tools.forecast_analysis import analyze_transaction_trends
+    """Create the Forecast Analyst agent (pure LLM, no tools).
 
+    Analysis is pre-computed and embedded in the task prompt to avoid
+    function call IDs that corrupt the Magentic orchestrator's conversation.
+    """
     return Agent(
         name="ForecastAnalyst",
         description=(
@@ -28,5 +30,4 @@ def create_forecast_analyst(client: FoundryChatClient) -> Agent:
         ),
         instructions=INSTRUCTIONS,
         client=client,
-        tools=[analyze_transaction_trends],
     )

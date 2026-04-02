@@ -72,6 +72,21 @@ def parse_report_json(report_text: str) -> dict | None:
     except json.JSONDecodeError:
         pass
 
+    # Last resort: find the first { ... } that looks like a complete JSON object
+    brace_start = report_text.find("{")
+    if brace_start != -1:
+        depth = 0
+        for i in range(brace_start, len(report_text)):
+            if report_text[i] == "{":
+                depth += 1
+            elif report_text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(report_text[brace_start : i + 1])
+                    except json.JSONDecodeError:
+                        break
+
     return None
 
 
