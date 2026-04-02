@@ -1,9 +1,10 @@
 """Magentic orchestration workflow for churn risk investigation."""
 
+import asyncio
 import json
 from typing import cast
 
-from agent_framework import Agent, AgentResponseUpdate, Message, WorkflowEvent
+from agent_framework import AgentResponseUpdate, Message, WorkflowEvent
 from agent_framework.foundry import FoundryChatClient
 from agent_framework.orchestrations import (
     MagenticBuilder,
@@ -61,6 +62,36 @@ and 3 specific recommended actions (ReportGenerator).
 """
 
 
+async def _handle_plan_review(
+    event_data: MagenticPlanReviewRequest,
+    auto_approve: bool,
+) -> MagenticPlanReviewResponse:
+    """Handle a plan review request: show the plan and get human feedback."""
+    print(f"\n\n📋 [PLAN REVIEW] Manager's investigation plan:")
+    print("-" * 50)
+    print(event_data.plan.text)
+    print("-" * 50)
+
+    if event_data.current_progress is not None:
+        print("\n📊 Current Progress:")
+        print(json.dumps(event_data.current_progress.to_dict(), indent=2, default=str))
+
+    if auto_approve:
+        print("✅ Plan auto-approved (recording mode)\n")
+        return event_data.approve()
+
+    # Blocking input on the event loop's executor
+    reply = await asyncio.get_event_loop().run_in_executor(
+        None, input, "\nApprove plan? [Enter=approve / type feedback to revise]: "
+    )
+    if reply.strip() == "":
+        print("✅ Plan approved\n")
+        return event_data.approve()
+
+    print(f"📝 Revision sent: {reply.strip()}\n")
+    return event_data.revise(reply.strip())
+
+
 async def run_investigation(
     client: FoundryChatClient,
     account_id: str,
@@ -70,12 +101,9 @@ async def run_investigation(
 ) -> str:
     """Run a full churn risk investigation for one account.
 
-    Args:
-        client: FoundryChatClient instance.
-        account_id: Account to investigate.
-        transaction_data: Formatted transaction data string.
-        account_name: Human-readable account name.
-        auto_approve_plan: If True, auto-approve plan review (for recording).
+    Uses the official plan-review loop: when the workflow pauses for
+    human review (request_info event), we collect the response and
+    resume with ``workflow.run(responses=...)``.
 
     Returns:
         The final report text from the workflow.
@@ -83,55 +111,62 @@ async def run_investigation(
     workflow = build_workflow(client)
     task = build_task_prompt(account_id, transaction_data, account_name)
 
-    last_message_id: str | None = None
-    output_event: WorkflowEvent | None = None
-
     print("\n" + "=" * 60)
     print(f"🔍 INVESTIGATING: {account_name} ({account_id})")
     print("=" * 60 + "\n")
 
-    async for event in workflow.run(task, stream=True):
-        # --- Streaming agent output ---
-        if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
-            message_id = event.data.message_id
-            if message_id != last_message_id:
-                if last_message_id is not None:
-                    print("\n")
-                print(f"🤖 {event.executor_id}:", end=" ", flush=True)
-                last_message_id = message_id
-            print(event.data, end="", flush=True)
+    pending_request: WorkflowEvent | None = None
+    pending_responses: dict[str, MagenticPlanReviewResponse] | None = None
+    output_event: WorkflowEvent | None = None
 
-        # --- Magentic orchestrator events (plan review, progress) ---
-        elif event.type == "magentic_orchestrator":
-            if isinstance(event.data.content, Message):
-                print(f"\n\n📋 [PLAN REVIEW] Manager's investigation plan:")
-                print("-" * 40)
-                print(event.data.content.text)
-                print("-" * 40)
+    while not output_event:
+        # Start or resume the workflow
+        if pending_responses is not None:
+            stream = workflow.run(stream=True, responses=pending_responses)
+        else:
+            stream = workflow.run(task, stream=True)
 
-                if auto_approve_plan:
-                    print("✅ Plan auto-approved (recording mode)\n")
-                else:
-                    user_input = input(
-                        "\nApprove plan? [yes/edit/reject] (default: yes): "
-                    ).strip().lower()
-                    if user_input in ("", "yes", "y"):
-                        print("✅ Plan approved\n")
-                    else:
-                        print(f"📝 Feedback noted: {user_input}\n")
+        last_message_id: str | None = None
 
-            elif isinstance(event.data.content, MagenticProgressLedger):
-                ledger = event.data.content.to_dict()
-                print(f"\n📊 [PROGRESS UPDATE]")
-                print(json.dumps(ledger, indent=2, default=str))
+        async for event in stream:
+            # --- Streaming agent output ---
+            if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
+                message_id = event.data.message_id
+                if message_id != last_message_id:
+                    if last_message_id is not None:
+                        print("\n")
+                    print(f"🤖 {event.executor_id}:", end=" ", flush=True)
+                    last_message_id = message_id
+                print(event.data, end="", flush=True)
 
-        # --- Final output capture ---
-        elif event.type == "output":
-            output_event = event
+            # --- Plan review request (pauses the workflow) ---
+            elif (
+                event.type == "request_info"
+                and event.request_type is MagenticPlanReviewRequest
+            ):
+                pending_request = event
+
+            # --- Orchestrator progress events ---
+            elif event.type == "magentic_orchestrator":
+                if isinstance(event.data, MagenticProgressLedger):
+                    print(f"\n📊 [PROGRESS]")
+                    print(json.dumps(event.data.to_dict(), indent=2, default=str))
+
+            # --- Final output ---
+            elif event.type == "output":
+                output_event = event
+
+        # After the stream ends, handle any pending plan review
+        pending_responses = None
+        if pending_request is not None:
+            review_data = cast(MagenticPlanReviewRequest, pending_request.data)
+            response = await _handle_plan_review(review_data, auto_approve_plan)
+            pending_responses = {pending_request.request_id: response}
+            pending_request = None
 
     # Extract the final report
-    if output_event is None:
-        return "⚠️ Investigation completed but no final output was produced."
+    if isinstance(output_event.data, list):
+        messages = cast(list[Message], output_event.data)
+        return messages[-1].text if messages else "No output generated."
 
-    output_messages = cast(list[Message], output_event.data)
-    return output_messages[-1].text if output_messages else "No output generated."
+    return str(output_event.data)
