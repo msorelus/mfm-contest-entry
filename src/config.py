@@ -12,7 +12,7 @@ DATA_DIR = PROJECT_ROOT / "data"
 
 # --- Azure Foundry ---
 FOUNDRY_PROJECT_ENDPOINT: str = os.environ.get("FOUNDRY_PROJECT_ENDPOINT", "")
-FOUNDRY_MODEL: str = os.environ.get("FOUNDRY_MODEL", "gpt-4o")
+FOUNDRY_MODEL: str = os.environ.get("FOUNDRY_MODEL", "gpt-5.3-codex")
 
 # --- Teams ---
 TEAMS_WEBHOOK_URL: str = os.environ.get("TEAMS_WEBHOOK_URL", "")

@@ -1,88 +1,444 @@
 {
   "type": "AdaptiveCard",
-  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
   "version": "1.5",
   "body": [
+
     {
       "type": "ColumnSet",
+      "targetWidth": "AtLeast:Standard",
       "columns": [
-        {
-          "type": "Column",
-          "width": "auto",
-          "items": [
-            {
-              "type": "TextBlock",
-              "text": "⚠️",
-              "size": "ExtraLarge"
-            }
-          ]
-        },
         {
           "type": "Column",
           "width": "stretch",
           "items": [
             {
               "type": "TextBlock",
-              "text": "Churn Risk Alert: ${account_name}",
-              "weight": "Bolder",
+              "text": "Churn Risk Alert",
               "size": "Large",
+              "weight": "Bolder",
               "wrap": true
             },
             {
               "type": "TextBlock",
-              "text": "Risk Level: **${risk_level}** (Score: ${risk_score}/100)",
+              "text": "${account_name} · ${account_id}",
               "spacing": "None",
-              "color": "Attention",
+              "isSubtle": true,
               "wrap": true
+            }
+          ],
+          "verticalContentAlignment": "Center"
+        },
+        {
+          "type": "Column",
+          "width": "auto",
+          "spacing": "Small",
+          "items": [
+            { "type": "TextBlock", "text": "Risk Score", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${risk_score}/100", "spacing": "None", "size": "Small", "weight": "Bolder", "color": "${risk_color}", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "auto",
+          "separator": true,
+          "items": [
+            { "type": "TextBlock", "text": "Risk Level", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${risk_level}", "spacing": "None", "size": "Small", "weight": "Bolder", "color": "${risk_color}", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "auto",
+          "separator": true,
+          "items": [
+            { "type": "TextBlock", "text": "Renewal", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${days_to_renewal} days", "spacing": "None", "size": "Small", "weight": "Bolder", "color": "Attention", "wrap": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "TextBlock",
+      "targetWidth": "AtMost:Narrow",
+      "text": "Churn Risk Alert",
+      "size": "Large",
+      "weight": "Bolder",
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "targetWidth": "AtMost:Narrow",
+      "text": "${account_name} · ${account_id}",
+      "spacing": "None",
+      "isSubtle": true,
+      "wrap": true
+    },
+    {
+      "type": "TextBlock",
+      "targetWidth": "AtMost:Narrow",
+      "text": "Risk: **${risk_level}** (${risk_score}/100) · Renewal: **${days_to_renewal} days**",
+      "spacing": "Small",
+      "size": "Small",
+      "color": "${risk_color}",
+      "wrap": true
+    },
+
+    {
+      "type": "Container",
+      "style": "${risk_style}",
+      "roundedCorners": true,
+      "spacing": "Small",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "${risk_icon}  ${risk_level} Risk — ${risk_description}",
+          "weight": "Bolder",
+          "size": "Small",
+          "wrap": true
+        }
+      ]
+    },
+
+    {
+      "type": "ColumnSet",
+      "targetWidth": "AtLeast:Standard",
+      "spacing": "Large",
+      "separator": true,
+      "columns": [
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Risk Score", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${risk_score}/100", "size": "Large", "weight": "Bolder", "color": "${risk_color}", "spacing": "None", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Volume", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${deviation_pct}%", "size": "Large", "weight": "Bolder", "color": "Attention", "spacing": "None", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Declining", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${weeks_declining} wks", "size": "Large", "weight": "Bolder", "spacing": "None", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Health", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${health_score}/100", "size": "Large", "weight": "Bolder", "spacing": "None", "wrap": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "ColumnSet",
+      "targetWidth": "AtMost:Narrow",
+      "spacing": "Large",
+      "separator": true,
+      "columns": [
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Score", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${risk_score}/100", "weight": "Bolder", "color": "${risk_color}", "spacing": "None", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Volume", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${deviation_pct}%", "weight": "Bolder", "color": "Attention", "spacing": "None", "wrap": true }
+          ]
+        },
+        {
+          "type": "Column",
+          "width": "1",
+          "items": [
+            { "type": "TextBlock", "text": "Health", "size": "Small", "isSubtle": true, "wrap": true },
+            { "type": "TextBlock", "text": "${health_score}/100", "weight": "Bolder", "spacing": "None", "wrap": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "Container",
+      "style": "emphasis",
+      "roundedCorners": true,
+      "spacing": "Large",
+      "separator": true,
+      "items": [
+        { "type": "TextBlock", "text": "Risk Drivers", "weight": "Bolder", "wrap": true },
+        {
+          "type": "FactSet",
+          "spacing": "Small",
+          "facts": [
+            { "title": "Volume Deviation", "value": "${deviation_pct}% vs forecast" },
+            { "title": "Decline Duration", "value": "${weeks_declining} consecutive weeks" },
+            { "title": "Health Score", "value": "${health_score}/100" },
+            { "title": "NPS", "value": "${nps_score} (${nps_trend})" },
+            { "title": "Support Tickets", "value": "${open_tickets} open (${critical_tickets} P1)" },
+            { "title": "Renewal", "value": "In ${days_to_renewal} days" },
+            { "title": "Confidence", "value": "${confidence}%" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "Container",
+      "spacing": "Large",
+      "separator": true,
+      "items": [
+        { "type": "TextBlock", "text": "External Signals", "weight": "Bolder", "wrap": true },
+        {
+          "type": "Container",
+          "id": "signal1Container",
+          "style": "accent",
+          "showBorder": true,
+          "roundedCorners": true,
+          "spacing": "Small",
+          "items": [
+            { "type": "TextBlock", "text": "${signal_1}", "wrap": true, "size": "Small" }
+          ]
+        },
+        {
+          "type": "Container",
+          "id": "signal2Container",
+          "style": "accent",
+          "showBorder": true,
+          "roundedCorners": true,
+          "spacing": "Small",
+          "isVisible": ${signal_2_visible},
+          "items": [
+            { "type": "TextBlock", "text": "${signal_2}", "wrap": true, "size": "Small" }
+          ]
+        },
+        {
+          "type": "Container",
+          "id": "signal3Container",
+          "style": "accent",
+          "showBorder": true,
+          "roundedCorners": true,
+          "spacing": "Small",
+          "isVisible": ${signal_3_visible},
+          "items": [
+            { "type": "TextBlock", "text": "${signal_3}", "wrap": true, "size": "Small" }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "Container",
+      "spacing": "Large",
+      "separator": true,
+      "items": [
+        { "type": "TextBlock", "text": "Analysis", "weight": "Bolder", "wrap": true },
+        {
+          "type": "TextBlock",
+          "id": "analysisPreview",
+          "text": "${rationale}",
+          "wrap": true,
+          "spacing": "Small",
+          "size": "Small",
+          "maxLines": 3
+        },
+        {
+          "type": "TextBlock",
+          "id": "analysisFull",
+          "text": "${rationale}",
+          "wrap": true,
+          "spacing": "Small",
+          "size": "Small",
+          "isVisible": false
+        },
+        {
+          "type": "RichTextBlock",
+          "id": "showMoreAnalysis",
+          "spacing": "Small",
+          "inlines": [
+            {
+              "type": "TextRun",
+              "text": "Show more",
+              "color": "Accent",
+              "selectAction": {
+                "type": "Action.ToggleVisibility",
+                "targetElements": [
+                  { "elementId": "analysisPreview", "isVisible": false },
+                  { "elementId": "analysisFull", "isVisible": true },
+                  { "elementId": "showMoreAnalysis", "isVisible": false },
+                  { "elementId": "showLessAnalysis", "isVisible": true }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "RichTextBlock",
+          "id": "showLessAnalysis",
+          "isVisible": false,
+          "spacing": "Small",
+          "inlines": [
+            {
+              "type": "TextRun",
+              "text": "Show less",
+              "color": "Accent",
+              "selectAction": {
+                "type": "Action.ToggleVisibility",
+                "targetElements": [
+                  { "elementId": "analysisPreview", "isVisible": true },
+                  { "elementId": "analysisFull", "isVisible": false },
+                  { "elementId": "showMoreAnalysis", "isVisible": true },
+                  { "elementId": "showLessAnalysis", "isVisible": false }
+                ]
+              }
             }
           ]
         }
       ]
     },
+
     {
-      "type": "FactSet",
-      "facts": [
-        { "title": "Volume Deviation", "value": "${deviation_pct}% vs forecast" },
-        { "title": "Weeks Declining", "value": "${weeks_declining}" },
-        { "title": "Confidence", "value": "${confidence}%" },
-        { "title": "Contract Renewal", "value": "${contract_renewal} (${days_to_renewal} days)" },
-        { "title": "Health Score", "value": "${health_score}/100" },
-        { "title": "Open Tickets", "value": "${open_tickets} (${critical_tickets} critical)" }
+      "type": "Container",
+      "spacing": "Large",
+      "separator": true,
+      "items": [
+        { "type": "TextBlock", "text": "Recommended Actions", "weight": "Bolder", "wrap": true },
+        {
+          "type": "Container",
+          "style": "emphasis",
+          "roundedCorners": true,
+          "spacing": "Small",
+          "items": [
+            {
+              "type": "ColumnSet",
+              "columns": [
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "items": [
+                    { "type": "TextBlock", "text": "1", "weight": "Bolder", "color": "Accent", "size": "Large", "wrap": true }
+                  ],
+                  "verticalContentAlignment": "Top"
+                },
+                {
+                  "type": "Column",
+                  "width": "stretch",
+                  "spacing": "Small",
+                  "items": [
+                    { "type": "TextBlock", "text": "${recommendation_1}", "wrap": true, "size": "Small" }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Container",
+          "style": "emphasis",
+          "roundedCorners": true,
+          "spacing": "Small",
+          "items": [
+            {
+              "type": "ColumnSet",
+              "columns": [
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "items": [
+                    { "type": "TextBlock", "text": "2", "weight": "Bolder", "color": "Accent", "size": "Large", "wrap": true }
+                  ],
+                  "verticalContentAlignment": "Top"
+                },
+                {
+                  "type": "Column",
+                  "width": "stretch",
+                  "spacing": "Small",
+                  "items": [
+                    { "type": "TextBlock", "text": "${recommendation_2}", "wrap": true, "size": "Small" }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Container",
+          "style": "emphasis",
+          "roundedCorners": true,
+          "spacing": "Small",
+          "items": [
+            {
+              "type": "ColumnSet",
+              "columns": [
+                {
+                  "type": "Column",
+                  "width": "auto",
+                  "items": [
+                    { "type": "TextBlock", "text": "3", "weight": "Bolder", "color": "Accent", "size": "Large", "wrap": true }
+                  ],
+                  "verticalContentAlignment": "Top"
+                },
+                {
+                  "type": "Column",
+                  "width": "stretch",
+                  "spacing": "Small",
+                  "items": [
+                    { "type": "TextBlock", "text": "${recommendation_3}", "wrap": true, "size": "Small" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    {
+      "type": "ActionSet",
+      "targetWidth": "AtLeast:Narrow",
+      "spacing": "ExtraLarge",
+      "actions": [
+        {
+          "type": "Action.OpenUrl",
+          "title": "Open in CRM",
+          "url": "https://crm.example.com/accounts/${account_id}",
+          "style": "positive"
+        },
+        {
+          "type": "Action.OpenUrl",
+          "title": "Schedule EBR",
+          "url": "https://outlook.office.com/calendar/compose?subject=EBR%3A%20${account_name}"
+        }
       ]
     },
     {
-      "type": "TextBlock",
-      "text": "**Analysis**",
-      "weight": "Bolder",
-      "spacing": "Medium"
-    },
-    {
-      "type": "TextBlock",
-      "text": "${rationale}",
-      "wrap": true
-    },
-    {
-      "type": "TextBlock",
-      "text": "**Recommended Actions**",
-      "weight": "Bolder",
-      "spacing": "Medium"
-    },
-    {
-      "type": "TextBlock",
-      "text": "1. ${recommendation_1}\n2. ${recommendation_2}\n3. ${recommendation_3}",
-      "wrap": true
-    }
-  ],
-  "actions": [
-    {
-      "type": "Action.OpenUrl",
-      "title": "Open in CRM",
-      "url": "https://crm.example.com/accounts/${account_id}"
-    },
-    {
-      "type": "Action.OpenUrl",
-      "title": "Schedule Meeting",
-      "url": "https://outlook.office.com/calendar/compose?subject=EBR%3A%20${account_name}"
+      "type": "ActionSet",
+      "targetWidth": "VeryNarrow",
+      "spacing": "ExtraLarge",
+      "actions": [
+        {
+          "type": "Action.OpenUrl",
+          "title": "Open in CRM",
+          "url": "https://crm.example.com/accounts/${account_id}",
+          "style": "positive"
+        }
+      ]
     }
   ]
 }

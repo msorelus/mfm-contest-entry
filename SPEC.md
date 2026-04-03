@@ -150,7 +150,7 @@ mfm-contest-orchestrator/
 ```bash
 # --- Azure Foundry ---
 FOUNDRY_PROJECT_ENDPOINT=https://<your-project>.services.ai.azure.com
-FOUNDRY_MODEL=gpt-4o
+FOUNDRY_MODEL=gpt-5.3-codex
 
 # --- Bing Grounding (for Context Research Agent) ---
 # Connected via AI Foundry project — no separate key needed
@@ -519,7 +519,7 @@ def get_support_tickets(
 | Layer               | Technology                                               |
 |---------------------|----------------------------------------------------------|
 | Orchestration       | Microsoft Agent Framework — Magentic Orchestration       |
-| Model Backend       | Azure OpenAI GPT-4o via `FoundryChatClient`              |
+| Model Backend       | Azure OpenAI GPT-5.3-codex via `FoundryChatClient`       |
 | Forecasting         | statsmodels (Holt-Winters / ARIMA) via Code Interpreter  |
 | Data Store          | Synthetic CSV (transactions) + JSON (accounts)           |
 | CRM Integration     | Mock Python function tools (pluggable for production)    |

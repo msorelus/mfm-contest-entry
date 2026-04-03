@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from typing import cast
 
 from agent_framework import AgentResponseUpdate, Message, WorkflowEvent
@@ -20,6 +21,18 @@ from src.agents.crm_intelligence import create_crm_intelligence
 from src.agents.context_researcher import create_context_researcher
 from src.agents.report_generator import create_report_generator
 from src.agents.manager import create_manager
+from src.console import (
+    console,
+    print_investigation_start,
+    print_plan,
+    print_agent_start,
+    print_agent_done,
+    print_success,
+    print_warning,
+    print_error,
+    print_error_recovery,
+    AGENT_ICONS,
+)
 
 
 def build_workflow(client: FoundryChatClient):
@@ -78,17 +91,9 @@ async def _handle_plan_review(
     auto_approve: bool,
 ) -> MagenticPlanReviewResponse:
     """Handle a plan review request: show the plan and get human feedback."""
-    print(f"\n\n📋 [PLAN REVIEW] Manager's investigation plan:")
-    print("-" * 50)
-    print(event_data.plan.text)
-    print("-" * 50)
-
-    if event_data.current_progress is not None:
-        print("\n📊 Current Progress:")
-        print(json.dumps(event_data.current_progress.to_dict(), indent=2, default=str))
+    print_plan(event_data.plan.text, auto_approve)
 
     if auto_approve:
-        print("✅ Plan auto-approved (recording mode)\n")
         return event_data.approve()
 
     # Blocking input on the event loop's executor
@@ -96,10 +101,10 @@ async def _handle_plan_review(
         None, input, "\nApprove plan? [Enter=approve / type feedback to revise]: "
     )
     if reply.strip() == "":
-        print("✅ Plan approved\n")
+        print_success("Plan approved")
         return event_data.approve()
 
-    print(f"📝 Revision sent: {reply.strip()}\n")
+    console.print(f"  [muted]📝 Revision sent:[/muted] {reply.strip()}")
     return event_data.revise(reply.strip())
 
 
@@ -122,9 +127,7 @@ async def run_investigation(
     workflow = build_workflow(client)
     task = build_task_prompt(account_id, transaction_data, account_name)
 
-    print("\n" + "=" * 60)
-    print(f"🔍 INVESTIGATING: {account_name} ({account_id})")
-    print("=" * 60 + "\n")
+    print_investigation_start(account_name, account_id)
 
     pending_request: WorkflowEvent | None = None
     pending_responses: dict[str, MagenticPlanReviewResponse] | None = None
@@ -134,9 +137,13 @@ async def run_investigation(
     agent_outputs: dict[str, str] = {}
     current_agent: str | None = None
     current_text: list[str] = []
+    agent_start_time: float = 0.0
 
     # Collect ALL streamed text for JSON recovery (independent of agent_outputs)
     all_streamed_text: list[str] = []
+
+    # Track completed agents for the clean summary line
+    completed_agents: list[tuple[str, float]] = []
 
     while not output_event:
         # Start or resume the workflow
@@ -153,20 +160,28 @@ async def run_investigation(
                 if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
                     message_id = event.data.message_id
                     if message_id != last_message_id:
-                        # Save previous agent's output
+                        # Finish previous agent
                         if current_agent and current_text:
                             agent_outputs[current_agent] = "".join(current_text)
-                        if last_message_id is not None:
-                            print("\n")
+                            elapsed = time.time() - agent_start_time
+                            completed_agents.append((current_agent, elapsed))
+                            # Overwrite the streaming line with a clean summary
+                            console.print()
+                            print_agent_done(current_agent, elapsed)
+
                         agent_name = event.executor_id or "Agent"
-                        print(f"\n{agent_name}:", end=" ", flush=True)
                         last_message_id = message_id
                         current_agent = agent_name
                         current_text = []
+                        agent_start_time = time.time()
+                        print_agent_start(agent_name)
+
                     text_chunk = str(event.data)
                     current_text.append(text_chunk)
                     all_streamed_text.append(text_chunk)
-                    print(text_chunk, end="", flush=True)
+                    # Show a dot for each chunk to indicate progress without dumping raw text
+                    console.file.write(".")
+                    console.file.flush()
 
                 # --- Plan review request (pauses the workflow) ---
                 elif (
@@ -183,20 +198,21 @@ async def run_investigation(
             # Save whatever agent text we were collecting
             if current_agent and current_text:
                 agent_outputs[current_agent] = "".join(current_text)
+                elapsed = time.time() - agent_start_time
+                completed_agents.append((current_agent, elapsed))
+                console.print()
+                print_agent_done(current_agent, elapsed)
 
-            print(f"\n\n⚠️  Workflow error: {type(exc).__name__}")
+            console.print()
+            print_error_recovery(len(agent_outputs), list(agent_outputs.keys()))
 
             if agent_outputs:
-                print(f"   Recovered output from {len(agent_outputs)} agent(s): "
-                      f"{', '.join(agent_outputs.keys())}")
-                # Return combined partial results
                 parts = []
-                for agent_name, text in agent_outputs.items():
-                    parts.append(f"## {agent_name}\n{text}")
+                for agent_name_key, text in agent_outputs.items():
+                    parts.append(f"## {agent_name_key}\n{text}")
                 return "\n\n".join(parts)
 
-            # Even with no agent outputs, return the error info rather than crash
-            print("   No agent outputs recovered. Returning error summary.")
+            print_error("No agent outputs recovered. Returning error summary.")
             return f"Investigation error: {type(exc).__name__}: {exc}"
 
         # After the stream ends, handle any pending plan review
@@ -207,9 +223,15 @@ async def run_investigation(
             pending_responses = {pending_request.request_id: response}
             pending_request = None
 
-    # Save last agent output
+    # Finish last agent
     if current_agent and current_text:
         agent_outputs[current_agent] = "".join(current_text)
+        elapsed = time.time() - agent_start_time
+        completed_agents.append((current_agent, elapsed))
+        console.print()
+        print_agent_done(current_agent, elapsed)
+
+    console.print()
 
     # Extract the final report
     final_text = None
@@ -222,7 +244,7 @@ async def run_investigation(
     # If the workflow terminated early (max rounds/resets), use captured agent
     # outputs instead of the generic termination message.
     if final_text and "terminated" in final_text.lower() and agent_outputs:
-        print(f"\n📦 Recovering output from {len(agent_outputs)} agent(s)")
+        print_warning(f"Recovering output from {len(agent_outputs)} agent(s)")
         parts = []
         for name, text in agent_outputs.items():
             parts.append(f"## {name}\n{text}")
@@ -230,10 +252,8 @@ async def run_investigation(
 
     # Prefer ReportGenerator's direct JSON output over the manager's prose
     # summary, since the manager tends to rewrite JSON as markdown.
-    # Check agent_outputs first, then fall back to all streamed text.
     rg_output = agent_outputs.get("ReportGenerator", "")
     candidates = [rg_output, "".join(all_streamed_text)]
-    print(f"\n🔍 Agent outputs captured: {list(agent_outputs.keys())}")
 
     for source in candidates:
         if not source or "{" not in source:
@@ -259,7 +279,6 @@ async def run_investigation(
                         candidate = search_text[brace_start : i + 1]
                         try:
                             parsed = json.loads(candidate)
-                            # Only consider objects with report-like keys
                             if isinstance(parsed, dict) and "risk_score" in parsed:
                                 if best_json is None or len(candidate) > len(best_json):
                                     best_json = candidate
@@ -267,7 +286,7 @@ async def run_investigation(
                             pass
                         break
         if best_json:
-            print(f"   ✅ Extracted valid JSON report ({len(best_json)} chars)")
+            print_success(f"Extracted structured report ({len(best_json)} chars)")
             return best_json
 
     return final_text or "No output generated."

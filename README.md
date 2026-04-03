@@ -14,7 +14,7 @@ Given an account with declining transaction volume, the system:
 2. **Enriches** with CRM context (health scores, support tickets, engagement)
 3. **Researches** external signals (industry news, competitor moves via Bing)
 4. **Synthesizes** a comprehensive risk report with score + 3 actionable recommendations
-5. **Delivers** a Teams Adaptive Card to the CSM's channel
+5. **Delivers** a polished Teams Adaptive Card to the CSM's channel
 
 ## 🏗️ Architecture
 
@@ -46,6 +46,7 @@ Given an account with declining transaction volume, the system:
                     ┌─────────▼─────────┐
                     │  Teams Adaptive    │
                     │  Card Delivery     │
+                    │  (via Workflows)   │
                     └───────────────────┘
 ```
 
@@ -55,7 +56,7 @@ Given an account with declining transaction volume, the system:
 
 - Python 3.10+
 - Azure CLI (`az login` authenticated)
-- Azure Foundry project with a model deployed (gpt-4o or gpt-5.3-codex)
+- Azure Foundry project with a model deployed (gpt-5.3-codex)
 - Bing Grounding connection in Foundry (for web search)
 
 ### Setup
@@ -86,8 +87,8 @@ python -m src.main --auto
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `FOUNDRY_PROJECT_ENDPOINT` | ✅ Yes | — | Azure Foundry project endpoint URL |
-| `FOUNDRY_MODEL` | No | `gpt-4o` | Deployed model name |
-| `TEAMS_WEBHOOK_URL` | No | — | Teams Incoming Webhook URL for card delivery |
+| `FOUNDRY_MODEL` | No | `gpt-5.3-codex` | Deployed model name |
+| `TEAMS_WEBHOOK_URL` | No | — | Teams Workflows webhook URL (see Teams Setup) |
 | `DEVIATION_THRESHOLD_PCT` | No | `15.0` | Minimum % deviation to flag |
 | `CONFIDENCE_THRESHOLD` | No | `0.80` | Minimum confidence for alerts |
 | `LOOKBACK_WEEKS` | No | `26` | Weeks of transaction history to analyze |
@@ -95,13 +96,27 @@ python -m src.main --auto
 | `MAX_STALL_COUNT` | No | `3` | Max stall rounds |
 | `MAX_RESET_COUNT` | No | `3` | Max orchestrator resets |
 
+### Teams Webhook Setup
+
+The legacy "Incoming Webhook" connector was retired Dec 31, 2025. Use the **Workflows app** instead:
+
+1. Open Teams → go to the target channel
+2. Click **+** (Manage apps) → search **Workflows**
+3. Select **"Post to a channel when a webhook request is received"**
+4. Name the workflow and select the target channel
+5. Copy the generated webhook URL (a `powerplatform.com` URL)
+6. Paste into `.env` as `TEAMS_WEBHOOK_URL`
+
+> **Note:** Workflows webhooks return HTTP **202 Accepted** (not 200). The system handles both status codes.
+
 ## 📁 Project Structure
 
 ```
 mfm-contest-orchestrator/
 ├── src/
-│   ├── main.py                      # CLI entry point
+│   ├── main.py                      # CLI entry point (rich terminal UI)
 │   ├── config.py                    # Settings from .env
+│   ├── console.py                   # Rich-based terminal output theming
 │   ├── agents/
 │   │   ├── manager.py               # Orchestrator agent (delegates work)
 │   │   ├── forecast_analyst.py      # Statistical trend interpreter
@@ -116,7 +131,7 @@ mfm-contest-orchestrator/
 │   │   └── churn_investigation.py   # Magentic orchestration wiring
 │   └── delivery/
 │       ├── teams_card.py            # Adaptive Card builder + webhook
-│       └── card_template.json       # Card template with placeholders
+│       └── card_template.json       # Card template (v1.5, responsive)
 ├── data/
 │   ├── transactions.csv             # 26 weeks synthetic transaction data
 │   └── accounts.json                # Account metadata (Contoso Ltd)
@@ -160,20 +175,18 @@ mfm-contest-orchestrator/
 - **Tools:** None (pure LLM synthesis)
 - **Output:** JSON with risk_level, risk_score (0-100), forecast_deviation, crm_context, external_context, 3 recommendations, rationale
 
-## 📊 Sample Output
+## 📊 Adaptive Card
 
-A successful run produces:
+The system delivers a polished Adaptive Card (v1.5) to Teams with:
 
-- **Risk Score:** 81-90/100 (Critical)
-- **Risk Level:** Critical
-- **Key Findings:**
-  - 34.93% volume decline from stable baseline
-  - 8 consecutive weeks declining (-57 transactions/week)
-  - Health score 45, NPS dropped 8→6
-  - 1 critical support ticket, 2 SLA breaches
-  - 89 days to $485k renewal
-- **3 Recommendations** with owners, timelines, and success metrics
-- **Teams Adaptive Card** with visual risk indicators
+- **Responsive layout** — `targetWidth` breakpoints for desktop and mobile
+- **Risk-colored banner** — Critical (red), High (orange), Medium (blue), Low (green)
+- **KPI strip** — Risk score, volume change, weeks declining, health score at a glance
+- **Risk Drivers** — Full-width FactSet with all key metrics in priority order
+- **External Signals** — Accent-bordered quote blocks for each signal
+- **Collapsible Analysis** — Show more/less toggle for the full rationale
+- **Numbered Recommendations** — Each in its own emphasis container
+- **Action buttons** — Open in CRM, Schedule EBR
 
 ## ☁️ Azure Resources
 
@@ -184,13 +197,6 @@ A successful run produces:
 | AI Foundry Project | `proj-testing-001` | Hosts model deployments + Bing grounding |
 | Model Deployment | `gpt-5.3-codex` | Primary model for all agents |
 | Bing Grounding | (connected) | Web search for ContextResearcher |
-
-### What You'll See in Azure Portal
-
-1. **AI Foundry** → your project → **Deployments** tab shows the model
-2. **AI Foundry** → your project → **Connected Resources** shows Bing grounding
-3. **Resource Group** → all provisioned resources for the project
-4. No additional Azure resources needed (no Functions, no storage — runs locally)
 
 ### Authentication
 
@@ -226,14 +232,24 @@ python -m src.main
    - ContextResearcher (~20s) — web search via Bing
    - ReportGenerator (~10s) — synthesizes JSON report
 5. **Output** — JSON report extracted, Adaptive Card built, saved to `output/`
-6. **Teams Delivery** — sends card to webhook (if configured)
+6. **Teams Delivery** — sends card to Workflows webhook (if configured)
 
 **Typical run time:** 2-4 minutes end-to-end
+
+### Terminal Output
+
+The CLI uses [Rich](https://github.com/Textualize/rich) for polished demo-ready terminal output:
+- Branded header panel with project info
+- Tree-style data loading with agent progress dots + timing
+- Styled report summary panel
+- Delivery status footer with elapsed timer
+
+SDK warning-level logs (e.g. orchestrator progress ledger resets) are suppressed — only actual errors are shown.
 
 ### Expected Behavior
 
 - ✅ Runs complete successfully ~75% of the time
-- ⚠️ ~25% of runs hit an intermittent Azure API error ("Duplicate item found" or "No tool output found") — this is a known SDK/orchestrator issue with function call ID management
+- ⚠️ ~25% of runs hit intermittent Azure API errors (duplicate IDs) — the orchestrator self-heals via built-in reset
 - ✅ Error recovery is built in — the system exits cleanly (code 0) even on errors
 - ✅ On successful runs, JSON report is extracted and Adaptive Card is generated
 - 💡 If a run fails, just re-run — the next attempt usually succeeds
@@ -241,36 +257,124 @@ python -m src.main
 ## 🧪 Tests
 
 ```bash
+pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
-Tests cover CRM mock tools, Adaptive Card builder, JSON parser, and data loader.
+Tests cover CRM mock tools, Adaptive Card builder, JSON parser, and data loader (16 tests).
 
-## 📋 What's Implemented vs. Remaining
+## 📋 What's Implemented
 
-### ✅ Implemented (Demo-Ready)
+### ✅ Complete (Demo-Ready)
 - [x] Multi-agent orchestration (5 agents, Magentic plan-review)
 - [x] Statistical trend analysis (local pandas/numpy, deterministic)
 - [x] CRM data enrichment (synthetic mock — 3 tool endpoints)
 - [x] External research via Bing web search (live)
 - [x] Structured JSON report with risk score + 3 recommendations
-- [x] Teams Adaptive Card template + builder
+- [x] Polished Adaptive Card (v1.5, responsive, risk-colored, collapsible sections)
+- [x] Teams delivery via Workflows webhook (202 Accepted)
 - [x] Human-in-the-loop plan approval
-- [x] Auto-approve mode for recordings
+- [x] Auto-approve mode for recordings (`--auto`)
+- [x] Rich terminal output with agent timing + progress
 - [x] Error recovery for SDK crashes
 - [x] Pre-computed analysis (eliminates Code Interpreter instability)
+- [x] SDK warning log suppression for clean demo output
 
-### 🔲 Remaining for Full Demo
-- [ ] Teams webhook setup (create in Teams UI → paste URL in `.env`)
-- [ ] Test Teams card delivery end-to-end
-- [ ] Demo recording (clean run with `--auto` flag)
+---
 
-### 🔮 Future / Out of Scope
-- [ ] Real CRM API integration (replace mocks)
-- [ ] Multi-account batch processing
-- [ ] Time-triggered automation (Azure Functions / Logic Apps)
-- [ ] Historical trend storage + comparison
-- [ ] Feedback loop from CSM actions
+## 🗺️ Production Roadmap
+
+This section documents what would need to change to move from the current demo (synthetic data + mocks) to a production deployment connected to real systems.
+
+### 1. Replace CRM Mocks with Live API
+
+**Current state:** `src/tools/crm_mock.py` returns hardcoded synthetic data for one account.
+
+**What to change:**
+
+| Mock Function | Production Replacement |
+|--------------|----------------------|
+| `get_account_profile()` | CRM REST API call (account, contract, renewal dates) |
+| `get_engagement_history()` | CRM activity/engagement API (meetings, emails, CSM notes) |
+| `get_support_tickets()` | CRM case/ticket API (open tickets, SLA data, escalations) |
+
+**For Salesforce:**
+- Use the [Salesforce REST API](https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/) with OAuth 2.0 (JWT Bearer flow for server-to-server)
+- Map SOQL queries to each mock function:
+  - `get_account_profile` → `SELECT Id, Name, Contract_End_Date__c, ... FROM Account WHERE Id = :acctId`
+  - `get_engagement_history` → `SELECT Subject, ActivityDate, ... FROM Task WHERE AccountId = :acctId`
+  - `get_support_tickets` → `SELECT CaseNumber, Priority, Status, ... FROM Case WHERE AccountId = :acctId`
+- Store OAuth credentials in Azure Key Vault; retrieve via `DefaultAzureCredential`
+
+**For Dynamics 365 / Dataverse:**
+- Use the [Dataverse Web API](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/overview) with `DefaultAzureCredential`
+- Query entities: `accounts`, `incidents` (cases), `appointments`/`tasks` (engagement)
+
+**For any CRM:**
+- Create `src/tools/crm_client.py` implementing the same 3 function signatures
+- Swap the import in `src/agents/crm_intelligence.py` — no other changes needed
+- The agent instructions and orchestration are CRM-agnostic
+
+### 2. Replace Synthetic Transaction Data
+
+**Current state:** `data/transactions.csv` contains 26 weeks of synthetic volume data for one account.
+
+**What to change:**
+- Connect to a real data warehouse (Fabric Lakehouse, Snowflake, BigQuery, SQL)
+- Replace `load_transaction_csv()` in `src/tools/data_loader.py` with a query function
+- The statistical analysis in `forecast_analysis.py` works on any DataFrame with `week_ending` + `transaction_count` columns — no changes needed
+
+**Example (Fabric Lakehouse via ODBC/Spark):**
+```python
+def load_transactions(account_id: str, weeks: int = 26) -> pd.DataFrame:
+    query = f"""
+        SELECT week_ending, transaction_count
+        FROM lakehouse.dbo.weekly_volumes
+        WHERE account_id = '{account_id}'
+        ORDER BY week_ending DESC
+        LIMIT {weeks}
+    """
+    return pd.read_sql(query, connection)
+```
+
+### 3. Multi-Account Batch Processing
+
+**Current state:** Investigates a single hardcoded account (`ACCT-001`).
+
+**What to change:**
+- Add a screening step: query all accounts, run `forecast_analysis.py` on each, filter by deviation threshold
+- Fan out: run `run_investigation()` for each flagged account (sequentially or with async concurrency)
+- Aggregate: deliver individual cards per account, plus a summary card
+
+### 4. Automated Scheduling
+
+**Current state:** CLI-triggered (`python -m src.main`).
+
+**What to change:**
+- Deploy as an **Azure Function** with a Timer Trigger (e.g. every Monday 9 AM)
+- Or use **Azure Logic Apps** / **Power Automate** for scheduling
+- Package the current `main()` function as the Function entry point
+- Store `.env` values as Function App Settings / Key Vault references
+
+### 5. Authentication & Secrets
+
+**Current state:** `AzureCliCredential` (requires `az login` on the machine).
+
+**What to change:**
+- Switch to `DefaultAzureCredential` (works with Managed Identity in Azure, CLI locally)
+- Store all secrets (webhook URL, CRM credentials, API keys) in Azure Key Vault
+- Use Managed Identity for the Function App → Key Vault access (no secrets in code)
+
+### 6. Observability
+
+**Current state:** Rich terminal output + file-based report logging.
+
+**What to add:**
+- Application Insights for telemetry (run duration, success rate, agent timing)
+- Structured logging to Azure Monitor
+- Alert rules for failed investigations or high error rates
+
+---
 
 ## 🛠️ Technical Notes
 
@@ -284,9 +388,10 @@ We initially used Azure's Code Interpreter for statistical analysis. It caused p
 
 ### SDK/Orchestrator Quirks
 - The Magentic orchestrator creates "progress ledgers" after each agent completes
-- These ledgers sometimes trigger 400 errors from the Azure API
-- Built-in reset mechanism recovers, but consumes rounds
+- These ledgers sometimes trigger 400 errors from the Azure API (duplicate item IDs)
+- Built-in reset mechanism recovers automatically
 - `MAX_ROUND_COUNT=15` and `MAX_RESET_COUNT=3` provide enough headroom
+- Warning-level SDK logs are suppressed in `main.py` for clean demo output
 
 ### Dependencies
 ```
@@ -298,6 +403,7 @@ httpx                   # HTTP client for Teams webhook
 numpy                   # Statistical computation
 pandas                  # Data manipulation
 python-dotenv           # Environment configuration
+rich                    # Terminal UI (panels, trees, progress)
 ```
 
 ---

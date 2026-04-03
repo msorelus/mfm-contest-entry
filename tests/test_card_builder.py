@@ -45,7 +45,16 @@ def test_build_adaptive_card_structure():
     assert card["type"] == "AdaptiveCard"
     assert card["version"] == "1.5"
     assert len(card["body"]) > 0
-    assert len(card["actions"]) == 2
+    # Actions are inline ActionSets in body (not top-level)
+    action_sets = [e for e in card["body"] if e.get("type") == "ActionSet"]
+    assert len(action_sets) >= 1
+    # Verify risk banner container exists with correct style
+    risk_banner = next(
+        (e for e in card["body"]
+         if e.get("type") == "Container" and e.get("style") == "warning"),
+        None,
+    )
+    assert risk_banner is not None  # "High" → warning
 
 
 def test_build_adaptive_card_substitution():

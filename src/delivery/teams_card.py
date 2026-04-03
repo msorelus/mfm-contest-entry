@@ -9,38 +9,99 @@ import httpx
 
 TEMPLATE_PATH = Path(__file__).parent / "card_template.json"
 
+RISK_STYLES = {
+    "Critical": "attention",
+    "High": "warning",
+    "Medium": "accent",
+    "Low": "good",
+}
 
-def _load_template() -> dict:
-    """Load the Adaptive Card JSON template."""
+RISK_COLORS = {
+    "Critical": "Attention",
+    "High": "Warning",
+    "Medium": "Accent",
+    "Low": "Good",
+}
+
+RISK_ICONS = {
+    "Critical": "🔴",
+    "High": "🟠",
+    "Medium": "🟡",
+    "Low": "🟢",
+}
+
+RISK_DESCRIPTIONS = {
+    "Critical": "Immediate intervention required",
+    "High": "Urgent attention needed",
+    "Medium": "Monitor closely — proactive outreach recommended",
+    "Low": "Routine follow-up sufficient",
+}
+
+
+def _load_template() -> str:
+    """Load the Adaptive Card JSON template as a raw string.
+
+    Returned as a string (not parsed) so that non-string placeholders
+    like boolean ``${signal_2_visible}`` survive until substitution.
+    """
     with open(TEMPLATE_PATH) as f:
-        return json.load(f)
+        return f.read()
 
 
 def build_adaptive_card(report: dict) -> dict:
     """Build a Teams Adaptive Card from a churn risk report dict.
 
     Performs string template substitution on the card template using
-    report fields.
+    report fields.  Enriches with risk-level styling (banner color,
+    icon, description) computed at build time.
     """
-    template_str = json.dumps(_load_template())
+    template_str = _load_template()
 
     forecast = report.get("forecast_deviation", {})
     crm = report.get("crm_context", {})
     recommendations = report.get("recommendations", [])
+    external = report.get("external_context", [])
+    risk_level = str(report.get("risk_level", "Medium"))
+
+    # Round deviation to 1 decimal for cleaner display
+    raw_dev = forecast.get("deviation_pct", "N/A")
+    deviation_display = str(round(float(raw_dev), 1)) if isinstance(raw_dev, (int, float)) else str(raw_dev)
+
+    # Confidence: handle both 0-1 and 0-100 ranges
+    raw_conf = forecast.get("confidence", 0)
+    if isinstance(raw_conf, (int, float)):
+        conf_pct = round(raw_conf * 100) if raw_conf <= 1 else round(raw_conf)
+        confidence_display = str(conf_pct) if conf_pct > 0 else "N/A"
+    else:
+        confidence_display = str(raw_conf) if raw_conf else "N/A"
+
+    # Split external signals into individual quote blocks (up to 3)
+    signals = external if external else ["No significant external signals detected"]
 
     replacements = {
         "${account_name}": str(report.get("account_name", "Unknown")),
         "${account_id}": str(report.get("account_id", "")),
-        "${risk_level}": str(report.get("risk_level", "Unknown")),
+        "${risk_level}": risk_level,
         "${risk_score}": str(report.get("risk_score", "N/A")),
-        "${deviation_pct}": str(forecast.get("deviation_pct", "N/A")),
+        "${risk_style}": RISK_STYLES.get(risk_level, "emphasis"),
+        "${risk_color}": RISK_COLORS.get(risk_level, "Default"),
+        "${risk_icon}": RISK_ICONS.get(risk_level, "⚪"),
+        "${risk_description}": RISK_DESCRIPTIONS.get(risk_level, "Review recommended"),
+        "${deviation_pct}": deviation_display,
         "${weeks_declining}": str(forecast.get("weeks_declining", "N/A")),
-        "${confidence}": str(round(forecast.get("confidence", 0) * 100)),
+        "${confidence}": confidence_display,
         "${contract_renewal}": str(crm.get("contract_renewal", "N/A")),
         "${days_to_renewal}": str(crm.get("days_to_renewal", "N/A")),
         "${health_score}": str(crm.get("health_score", "N/A")),
+        "${nps_score}": str(crm.get("nps_score", "N/A")),
+        "${nps_trend}": str(crm.get("nps_trend", "—")),
         "${open_tickets}": str(crm.get("open_support_tickets", "N/A")),
         "${critical_tickets}": str(crm.get("critical_tickets", "N/A")),
+        "${signal_1}": signals[0] if len(signals) > 0 else "",
+        "${signal_2}": signals[1] if len(signals) > 1 else "",
+        "${signal_3}": signals[2] if len(signals) > 2 else "",
+        "${signal_2_visible}": "true" if len(signals) > 1 else "false",
+        "${signal_3_visible}": "true" if len(signals) > 2 else "false",
         "${rationale}": str(report.get("rationale", "")),
         "${recommendation_1}": recommendations[0] if len(recommendations) > 0 else "",
         "${recommendation_2}": recommendations[1] if len(recommendations) > 1 else "",
@@ -48,7 +109,10 @@ def build_adaptive_card(report: dict) -> dict:
     }
 
     for placeholder, value in replacements.items():
-        template_str = template_str.replace(placeholder, value)
+        # JSON-escape the value so newlines, quotes, backslashes, etc.
+        # don't break the template JSON structure.
+        safe_value = json.dumps(value)[1:-1]  # strip surrounding quotes
+        template_str = template_str.replace(placeholder, safe_value)
 
     return json.loads(template_str)
 
@@ -91,9 +155,9 @@ def parse_report_json(report_text: str) -> dict | None:
 
 
 async def send_to_teams(card: dict, webhook_url: str) -> bool:
-    """POST an Adaptive Card to a Teams Incoming Webhook.
+    """POST an Adaptive Card to a Teams Workflow webhook.
 
-    Returns True on success, False on failure.
+    Returns True on success (200 or 202), False on failure.
     """
     if not webhook_url or webhook_url.startswith("https://your-org"):
         print("⚠️  Teams webhook not configured — skipping delivery.")
@@ -118,7 +182,7 @@ async def send_to_teams(card: dict, webhook_url: str) -> bool:
                 headers={"Content-Type": "application/json"},
                 timeout=30.0,
             )
-            if resp.status_code == 200:
+            if resp.status_code in (200, 202):
                 print("✅ Adaptive Card delivered to Teams successfully!")
                 return True
             else:

@@ -19,7 +19,7 @@ The spec is **highly feasible**. Every major component has a documented, GA or p
 COMPONENT                        SCORE   STATUS         NOTES
 ─────────────────────────────────────────────────────────────────────────
 Magentic Orchestration           9/10    ✅ BUILD TODAY   agent_framework pkg, exact API match
-Azure OpenAI (GPT-4o)            10/10   ✅ BUILD TODAY   AzureOpenAIResponsesClient confirmed
+Azure OpenAI (GPT-5.3-codex)     10/10   ✅ BUILD TODAY   AzureOpenAIResponsesClient confirmed
 Code Interpreter (Forecasting)   7/10    ⚠️ PARTIAL       statsmodels ✅, Prophet ❓ (see below)
 Custom Function Tools            9/10    ✅ BUILD TODAY   Python functions → agent tools
 CRM / MSX Integration            6/10    🔶 MOCK FIRST   MSX MCP is interactive-only; mock for demo
@@ -60,7 +60,7 @@ workflow.run(task, stream=True)   ✅ Exact match
 will perform outside of the original Magentic-One design." Your churn-risk use
 case is novel — expect some tuning of manager instructions and round limits.
 
-### ✅ Azure OpenAI (GPT-4o)
+### ✅ Azure OpenAI (GPT-5.3-codex)
 
 Fully confirmed. `AzureOpenAIResponsesClient` supports:
 - API key, Entra ID, and `AzureCliCredential` auth
@@ -238,7 +238,7 @@ in the agent's task prompt (works well for <100 rows of data).
 ```
 Phase 1: Foundation                    ← Can start immediately
 ├── Synthetic data generation (CSV)
-├── Azure OpenAI deployment (GPT-4o)
+├── Azure OpenAI deployment (GPT-5.3-codex)
 ├── agent_framework package setup
 └── Basic agent definitions (5 agents)
 
@@ -282,7 +282,7 @@ Resources you'll need Bicep templates for:
 Resource                                Bicep Type
 ────────────────────────────────────────────────────────────────
 Azure OpenAI Service                    Microsoft.CognitiveServices/accounts
-  └─ GPT-4o Deployment                 .../accounts/deployments
+  └─ GPT-5.3-codex Deployment           .../accounts/deployments
 Azure AI Foundry Project                Microsoft.MachineLearningServices/workspaces
 Grounding with Bing Search              Microsoft.Bing/accounts
 Azure Communication Services            Microsoft.Communication/communicationServices
