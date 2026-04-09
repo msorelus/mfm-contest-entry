@@ -5,6 +5,9 @@ import re
 from pathlib import Path
 
 import httpx
+from pydantic import ValidationError
+
+from src.delivery.models import ChurnRiskReport
 
 
 TEMPLATE_PATH = Path(__file__).parent / "card_template.json"
@@ -51,10 +54,14 @@ def _load_template() -> str:
 def build_adaptive_card(report: dict) -> dict:
     """Build a Teams Adaptive Card from a churn risk report dict.
 
-    Performs string template substitution on the card template using
-    report fields.  Enriches with risk-level styling (banner color,
-    icon, description) computed at build time.
+    Validates the report against :class:`ChurnRiskReport` before
+    performing string template substitution on the card template.
+    Raises ``pydantic.ValidationError`` if the report is malformed.
     """
+    validated = ChurnRiskReport.model_validate(report)
+    # Use the validated (and default-filled) data for the rest of the build
+    report = validated.model_dump()
+
     template_str = _load_template()
 
     forecast = report.get("forecast_deviation", {})

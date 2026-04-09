@@ -2,6 +2,10 @@
 
 import json
 
+import pytest
+from pydantic import ValidationError
+
+from src.delivery.models import ChurnRiskReport
 from src.delivery.teams_card import build_adaptive_card, parse_report_json
 
 
@@ -83,3 +87,46 @@ def test_parse_report_json_fenced():
 def test_parse_report_json_invalid():
     report = parse_report_json("This is not JSON at all.")
     assert report is None
+
+
+# --- Pydantic validation tests ---
+
+
+def test_valid_report_passes_validation():
+    validated = ChurnRiskReport.model_validate(SAMPLE_REPORT)
+    assert validated.account_id == "ACCT-001"
+    assert validated.risk_level == "High"
+    assert validated.forecast_deviation.weeks_declining == 4
+
+
+def test_missing_account_id_raises():
+    bad = {**SAMPLE_REPORT}
+    del bad["account_id"]
+    with pytest.raises(ValidationError):
+        ChurnRiskReport.model_validate(bad)
+
+
+def test_invalid_risk_level_normalised():
+    report = {**SAMPLE_REPORT, "risk_level": "high"}
+    validated = ChurnRiskReport.model_validate(report)
+    assert validated.risk_level == "High"
+
+
+def test_unknown_risk_level_defaults_to_medium():
+    report = {**SAMPLE_REPORT, "risk_level": "severe"}
+    validated = ChurnRiskReport.model_validate(report)
+    assert validated.risk_level == "Medium"
+
+
+def test_defaults_fill_missing_optional_fields():
+    minimal = {"account_id": "ACCT-999"}
+    validated = ChurnRiskReport.model_validate(minimal)
+    assert validated.account_name == "Unknown"
+    assert validated.risk_score == 0
+    assert validated.forecast_deviation.weeks_declining == 0
+    assert validated.crm_context.contract_renewal == "N/A"
+
+
+def test_build_adaptive_card_rejects_bad_report():
+    with pytest.raises(ValidationError):
+        build_adaptive_card({"not_a": "valid report"})
