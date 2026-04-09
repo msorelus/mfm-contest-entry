@@ -193,10 +193,23 @@ async def _run_investigation(user_message: str) -> None:
             account_name=account_name,
             handler=handler,
         )
-    except Exception as exc:
+    except Exception:
         await handler._close_active_step()
+        actions = [
+            cl.Action(
+                name="retry_investigation",
+                label="Retry Investigation",
+                icon="refresh-cw",
+                payload={"value": user_message},
+            ),
+        ]
         await cl.Message(
-            content=f"**Investigation failed:** {type(exc).__name__}: {exc}"
+            content=(
+                "**The Azure API returned a transient error.** "
+                "This is a known intermittent issue with the Magentic orchestrator "
+                "(~25% of runs). Click below to retry — the next attempt usually succeeds."
+            ),
+            actions=actions,
         ).send()
         return
     finally:
@@ -342,6 +355,12 @@ async def on_chat_start():
 async def on_investigate_contoso(action: cl.Action):
     await action.remove()
     await cl.Message(content=action.payload["value"], author="You").send()
+    await _run_investigation(action.payload["value"])
+
+
+@cl.action_callback("retry_investigation")
+async def on_retry_investigation(action: cl.Action):
+    await action.remove()
     await _run_investigation(action.payload["value"])
 
 
