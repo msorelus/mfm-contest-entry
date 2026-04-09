@@ -22,32 +22,20 @@ a[href*="github.com/Chainlit"],
   display: none !important;
 }
 
+/* ========== Header bar: transparent gradient ========== */
+
+/* White at top, fading to transparent — header floats over content */
+.p-3.flex.h-\[60px\] {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 0%, transparent 100%) !important;
+  border-bottom: none !important;
+}
+
 /* ========== Message area padding ========== */
 
 /* Ensure content stays above the composer — prevents last messages from
    being visually hidden behind the input area */
 .overflow-y-auto.flex-grow > .flex.flex-col.flex-grow {
   padding-bottom: 16px;
-}
-
-/* ========== Top gradient fade on scroll area ========== */
-
-.overflow-y-auto.flex-grow {
-  position: relative;
-}
-
-/* Applied by JS as a child element */
-.scroll-gradient-top {
-  position: sticky;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 48px;
-  background: linear-gradient(to bottom, #0F0F11 0%, transparent 100%);
-  pointer-events: none;
-  z-index: 10;
-  margin-bottom: -48px;
-  flex-shrink: 0;
 }
 
 /* ========== Report card styling ========== */

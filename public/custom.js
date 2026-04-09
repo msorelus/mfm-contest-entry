@@ -33,24 +33,10 @@
     }
   }
 
-  // --- Top gradient ---
-  var gradientAdded = false;
-  function addGradient() {
-    if (gradientAdded) return;
-    var c = getScrollContainer();
-    if (!c) return;
-    var grad = document.createElement("div");
-    grad.className = "scroll-gradient-top";
-    c.prepend(grad);
-    gradientAdded = true;
-  }
-
   // --- Always scroll to bottom on ANY content change ---
   function startObserver() {
     var c = getScrollContainer();
     if (!c) { setTimeout(startObserver, 500); return; }
-
-    addGradient();
 
     new MutationObserver(function () {
       // Always scroll — simple and reliable
