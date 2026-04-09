@@ -1,123 +1,104 @@
-/* MFM Churn Risk Orchestrator — Runtime UI enhancements */
+/* MFM Churn Risk Orchestrator — Runtime UI */
 (function () {
   document.title = "Churn Risk Orchestrator";
 
   // Custom favicon
   var link = document.querySelector("link[rel~='icon']");
-  if (link) {
-    link.href = "/public/favicon.svg";
-  } else {
+  if (link) { link.href = "/public/favicon.svg"; }
+  else {
     link = document.createElement("link");
-    link.rel = "icon";
-    link.type = "image/svg+xml";
+    link.rel = "icon"; link.type = "image/svg+xml";
     link.href = "/public/favicon.svg";
     document.head.appendChild(link);
   }
 
-  // --- Auto-scroll: keep viewport pinned to bottom during streaming ---
-  var scrollInterval = null;
-
-  function findScrollContainer() {
-    // Chainlit renders messages inside a scrollable div
-    var candidates = document.querySelectorAll('[class*="messages"], [class*="thread"]');
+  // --- Find the actual scroll container ---
+  // Chainlit's message area: div.relative.flex.flex-col > div.flex.flex-col.flex-grow.overflow-y-auto
+  function getScrollContainer() {
+    var candidates = document.querySelectorAll(".overflow-y-auto.flex-grow");
     for (var i = 0; i < candidates.length; i++) {
-      if (candidates[i].scrollHeight > candidates[i].clientHeight) {
-        return candidates[i];
-      }
+      if (candidates[i].clientHeight > 100) return candidates[i];
     }
-    // Fallback: find the tallest scrollable element
-    var all = document.querySelectorAll("div");
-    var best = null;
-    var bestH = 0;
-    for (var j = 0; j < all.length; j++) {
-      var el = all[j];
-      var style = window.getComputedStyle(el);
-      if (
-        (style.overflowY === "auto" || style.overflowY === "scroll") &&
-        el.scrollHeight > el.clientHeight &&
-        el.scrollHeight > bestH
-      ) {
-        best = el;
-        bestH = el.scrollHeight;
-      }
-    }
-    return best;
+    return null;
   }
 
+  // --- Auto-scroll to bottom ---
   function scrollToBottom() {
-    var container = findScrollContainer();
-    if (container) {
-      container.scrollTop = container.scrollHeight;
-    }
+    var c = getScrollContainer();
+    if (c) c.scrollTop = c.scrollHeight;
   }
 
-  // --- Gradient top-fade: add class to the scroll container ---
-  function applyGradient() {
-    var container = findScrollContainer();
-    if (container && !container.classList.contains("gradient-top-fade")) {
-      container.classList.add("gradient-top-fade");
-    }
+  // --- Top gradient fade element ---
+  var gradientAdded = false;
+  function addGradient() {
+    if (gradientAdded) return;
+    var c = getScrollContainer();
+    if (!c) return;
+    var grad = document.createElement("div");
+    grad.className = "scroll-gradient-top";
+    c.prepend(grad);
+    gradientAdded = true;
   }
 
-  // --- Streaming state detection ---
-  // Watch for Chainlit's loading/streaming indicators in the DOM
+  // --- Streaming state: detect via DOM changes ---
+  var lastChildCount = 0;
+  var stableCount = 0;
   var isStreaming = false;
 
-  function checkStreamingState() {
-    // Chainlit shows a loading indicator or "stop" button while streaming
-    var loading =
-      document.querySelector('[class*="loading"]') ||
-      document.querySelector('[class*="stopButton"]') ||
-      document.querySelector('[class*="stop-button"]') ||
-      document.querySelector('button[aria-label="Stop"]') ||
-      document.querySelector('[class*="StopCircle"]');
+  function detectStreaming() {
+    var c = getScrollContainer();
+    if (!c) return;
 
-    var nowStreaming = !!loading;
+    // Count total elements in the message area — if growing, we're streaming
+    var count = c.querySelectorAll(".step, .ai-message, [class*='step']").length;
+    // Also check if scrollHeight is changing
+    var sh = c.scrollHeight;
 
-    if (nowStreaming !== isStreaming) {
-      isStreaming = nowStreaming;
-      if (isStreaming) {
+    if (count !== lastChildCount || sh !== (c._lastSH || 0)) {
+      lastChildCount = count;
+      c._lastSH = sh;
+      stableCount = 0;
+      if (!isStreaming) {
+        isStreaming = true;
         document.body.classList.add("is-streaming");
-      } else {
+      }
+      scrollToBottom();
+    } else {
+      stableCount++;
+      // After ~1.5s of no changes, mark as not streaming
+      if (stableCount > 7 && isStreaming) {
+        isStreaming = false;
         document.body.classList.remove("is-streaming");
       }
     }
-
-    // Auto-scroll while streaming
-    if (isStreaming) {
-      scrollToBottom();
-    }
   }
 
-  // Poll for state changes and apply enhancements
-  setInterval(function () {
-    checkStreamingState();
-    applyGradient();
-  }, 200);
+  // --- MutationObserver for immediate scroll on new content ---
+  function startObserver() {
+    var c = getScrollContainer();
+    if (!c) { setTimeout(startObserver, 500); return; }
 
-  // Also scroll on any DOM mutation in the message area (catches new steps/messages)
-  var observer = new MutationObserver(function () {
-    if (isStreaming || document.body.classList.contains("is-streaming")) {
-      scrollToBottom();
-    }
-  });
-
-  // Start observing once the app mounts
-  function startObserving() {
-    var container = findScrollContainer();
-    if (container) {
-      observer.observe(container, { childList: true, subtree: true });
-    } else {
-      setTimeout(startObserving, 500);
-    }
-  }
-
-  // Kick off after DOM is ready
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      setTimeout(startObserving, 1000);
+    var observer = new MutationObserver(function () {
+      if (isStreaming) scrollToBottom();
+      // Also re-detect streaming on mutations
+      if (!isStreaming) {
+        isStreaming = true;
+        document.body.classList.add("is-streaming");
+        stableCount = 0;
+      }
     });
+
+    observer.observe(c, { childList: true, subtree: true, characterData: true });
+    addGradient();
+  }
+
+  // Poll for streaming detection (backup for mutation gaps)
+  setInterval(detectStreaming, 200);
+
+  // Start observer after React hydrates
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(startObserver, 1500); });
   } else {
-    setTimeout(startObserving, 1000);
+    setTimeout(startObserver, 1500);
   }
 })();

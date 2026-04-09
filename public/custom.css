@@ -1,54 +1,14 @@
-/* MFM Churn Risk Orchestrator — Custom Theme
-   Microsoft-aligned dark UI with Fluent design language */
+/* MFM Churn Risk Orchestrator — Custom Theme */
 
 /* ========== Scrollbar ========== */
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.12) transparent; }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
-}
-
-/* ========== Root Theme Tokens ========== */
-
-:root {
-  --brand-primary: #0078D4;
-  --brand-hover: #106EBE;
-  --brand-subtle: rgba(0, 120, 212, 0.08);
-  --surface-bg: #0F0F11;
-  --surface-card: #1A1B1F;
-  --surface-elevated: #232429;
-  --surface-border: rgba(255, 255, 255, 0.06);
-  --text-primary: #F0F0F0;
-  --text-secondary: #8B8FA3;
-  --text-muted: #5C5F72;
-}
-
-/* ========== Global Background ========== */
-
-body,
-html {
-  background: var(--surface-bg) !important;
-}
-
-/* ========== Hide Chainlit Branding ========== */
+/* ========== Hide Chainlit branding ========== */
 
 a[href*="chainlit.io"],
 a[href*="github.com/Chainlit"],
@@ -57,158 +17,150 @@ a[href*="github.com/Chainlit"],
   display: none !important;
 }
 
-/* ========== Hide Theme Toggle ========== */
-
-button[id*="theme"],
-[data-testid*="theme"],
-[aria-label*="theme"],
-[aria-label*="Theme"],
-[class*="ThemeToggle"],
-[class*="themeToggle"],
-[class*="theme-toggle"] {
+/* Hide Readme button in header */
+.p-3.flex.h-\[60px\] .flex.items-center.gap-1 {
   display: none !important;
 }
 
-/* ========== Top Gradient Fade ========== */
+/* ========== Composer area ========== */
 
-/* Overlay that fades from background color to transparent at the top of the
-   message area — gives a polished "content emerging" look when scrolling */
-.MuiBox-root:has(> [class*="message"]),
-[class*="messages-container"],
-[class*="MessageContainer"] {
+/* Composer wrapper — fade out during streaming */
+body.is-streaming .bg-accent {
+  opacity: 0.25 !important;
+  pointer-events: none !important;
+  transition: opacity 0.6s ease !important;
+}
+
+body:not(.is-streaming) .bg-accent {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: opacity 0.6s ease !important;
+}
+
+/* ========== Top gradient fade on scroll area ========== */
+
+.overflow-y-auto.flex-grow {
   position: relative;
 }
 
-/* Pseudo-element gradient — applied via JS on the scroll container */
-.gradient-top-fade::before {
-  content: "";
+/* Applied by JS as a child element */
+.scroll-gradient-top {
   position: sticky;
   top: 0;
   left: 0;
   right: 0;
   height: 48px;
-  display: block;
-  background: linear-gradient(to bottom, var(--surface-bg) 0%, transparent 100%);
+  background: linear-gradient(to bottom, #0F0F11 0%, transparent 100%);
   pointer-events: none;
   z-index: 10;
   margin-bottom: -48px;
+  flex-shrink: 0;
 }
 
-/* ========== Composer Fade During Streaming ========== */
+/* ========== Report card styling ========== */
 
-/* When the app is actively streaming, the composer area fades to subtle */
-body.is-streaming [class*="composer"],
-body.is-streaming [class*="Composer"],
-body.is-streaming form:has(textarea) {
-  opacity: 0.3;
-  transition: opacity 0.6s ease;
-  pointer-events: none;
+/* The final report renders as HTML — style it as an elevated card */
+.report-card {
+  background: #1A1B1F;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 24px;
+  margin: 8px 0;
 }
 
-/* When idle, composer is fully visible */
-body:not(.is-streaming) [class*="composer"],
-body:not(.is-streaming) [class*="Composer"],
-body:not(.is-streaming) form:has(textarea) {
-  opacity: 1;
-  transition: opacity 0.6s ease;
-  pointer-events: auto;
+.report-card h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #F0F0F0;
+  margin: 0 0 16px 0;
+  letter-spacing: -0.01em;
 }
 
-/* ========== Message Bubbles ========== */
-
-.prose {
-  color: var(--text-primary) !important;
+.report-card .risk-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 0.8rem;
+  letter-spacing: 0.05em;
 }
 
-/* ========== Steps (Agent Trace) ========== */
+.report-card .risk-critical { background: rgba(220, 38, 38, 0.15); color: #FCA5A5; border: 1px solid rgba(220, 38, 38, 0.3); }
+.report-card .risk-high { background: rgba(245, 158, 11, 0.15); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.3); }
+.report-card .risk-medium { background: rgba(0, 120, 212, 0.15); color: #93C5FD; border: 1px solid rgba(0, 120, 212, 0.3); }
+.report-card .risk-low { background: rgba(34, 197, 94, 0.15); color: #86EFAC; border: 1px solid rgba(34, 197, 94, 0.3); }
 
-[class*="step-container"],
-[class*="Step"] {
-  border-radius: 8px !important;
+.report-card .kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 16px 0;
 }
 
-/* ========== Action Buttons ========== */
-
-button[id*="action"] {
-  border-radius: 6px !important;
-  font-weight: 500 !important;
-  transition: all 0.15s ease !important;
+.report-card .kpi-item {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 12px;
 }
 
-/* ========== Input Composer ========== */
-
-textarea,
-[class*="composer"] textarea {
-  border-radius: 12px !important;
-  border: 1px solid var(--surface-border) !important;
-  background: var(--surface-card) !important;
-  color: var(--text-primary) !important;
-  transition: border-color 0.15s ease, opacity 0.6s ease !important;
+.report-card .kpi-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8B8FA3;
+  margin-bottom: 4px;
 }
 
-textarea:focus,
-[class*="composer"] textarea:focus {
-  border-color: var(--brand-primary) !important;
-  box-shadow: 0 0 0 1px var(--brand-primary) !important;
-  outline: none !important;
+.report-card .kpi-value {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #F0F0F0;
 }
 
-/* ========== Header ========== */
-
-header,
-[class*="header"] {
-  border-bottom: 1px solid var(--surface-border) !important;
+.report-card .section-title {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8B8FA3;
+  margin: 20px 0 8px 0;
+  font-weight: 500;
 }
 
-/* ========== Code Blocks ========== */
-
-pre, code {
-  border-radius: 6px !important;
+.report-card .recommendation {
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid #0078D4;
+  padding: 10px 14px;
+  margin: 6px 0;
+  border-radius: 0 6px 6px 0;
+  font-size: 0.9rem;
+  color: #E0E0E0;
+  line-height: 1.5;
 }
 
-/* ========== Tables ========== */
-
-table {
-  border-collapse: collapse !important;
-  width: 100% !important;
+.report-card .rationale {
+  color: #A0A4B8;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  margin: 8px 0;
 }
 
-th, td {
-  border-bottom: 1px solid var(--surface-border) !important;
-  padding: 8px 12px !important;
-}
-
-th {
-  color: var(--text-secondary) !important;
-  font-weight: 500 !important;
-  text-transform: uppercase !important;
-  font-size: 0.75rem !important;
-  letter-spacing: 0.05em !important;
+.report-card .footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.8rem;
+  color: #5C5F72;
 }
 
 /* ========== Animations ========== */
 
 @keyframes fadeSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-[class*="message"] {
-  animation: fadeSlideIn 0.3s ease-out !important;
-}
-
-/* ========== Loading Indicators ========== */
-
-[class*="loading"],
-[class*="spinner"] {
-  opacity: 0.7 !important;
-}
+.step { animation: fadeSlideIn 0.3s ease-out; }
 
 /* ========== Selection ========== */
 

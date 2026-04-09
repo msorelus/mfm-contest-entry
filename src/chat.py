@@ -217,12 +217,12 @@ async def _run_investigation(user_message: str) -> None:
     if report_dict:
         risk_level = report_dict.get("risk_level", "Unknown")
         risk_label = RISK_LABELS.get(risk_level, "UNKNOWN")
+        risk_css = f"risk-{risk_level.lower()}"
         risk_score = report_dict.get("risk_score", "N/A")
         forecast = report_dict.get("forecast_deviation", {})
         crm = report_dict.get("crm_context", {})
         recs = report_dict.get("recommendations", [])
 
-        # Pre-build elements (card, JSON) before streaming so they attach correctly
         report_json_str = json.dumps(report_dict, indent=2)
         elements = [
             cl.Text(
@@ -233,7 +233,7 @@ async def _run_investigation(user_message: str) -> None:
             ),
         ]
 
-        delivery_line = ""
+        delivery_html = ""
         try:
             card = build_adaptive_card(report_dict)
             card_json_str = json.dumps(card, indent=2)
@@ -254,49 +254,71 @@ async def _run_investigation(user_message: str) -> None:
 
             teams_sent = await send_to_teams(card, config.TEAMS_WEBHOOK_URL)
             if teams_sent:
-                delivery_line = "\n**Adaptive Card delivered to Teams**"
-            elif config.TEAMS_WEBHOOK_URL:
-                delivery_line = "\nTeams delivery failed"
+                delivery_html = '<div style="margin-top:8px;color:#86EFAC;font-size:0.85rem;">Adaptive Card delivered to Teams</div>'
         except Exception:
             pass
 
-        # Stream the report line-by-line
-        summary_lines = [
-            "## Investigation Complete",
-            "",
-            "| Metric | Value |",
-            "|--------|-------|",
-            f"| **Risk Level** | **{risk_label}** ({risk_score}/100) |",
-            f"| **Volume Change** | {forecast.get('deviation_pct', 'N/A')}% |",
-            f"| **Weeks Declining** | {forecast.get('weeks_declining', 'N/A')} |",
-            f"| **Health Score** | {crm.get('health_score', 'N/A')}/100 |",
-            f"| **Days to Renewal** | {crm.get('days_to_renewal', 'N/A')} |",
-            f"| **Open Tickets** | {crm.get('open_support_tickets', 'N/A')} ({crm.get('critical_tickets', 0)} critical) |",
-            "",
-        ]
-
-        if recs:
-            summary_lines.append("### Recommended Actions")
-            for i, rec in enumerate(recs, 1):
-                summary_lines.append(f"{i}. {rec}")
-            summary_lines.append("")
+        # Build polished HTML report card
+        recs_html = ""
+        for i, rec in enumerate(recs, 1):
+            recs_html += f'<div class="recommendation"><strong>{i}.</strong> {rec}</div>'
 
         rationale = report_dict.get("rationale", "")
+        rationale_html = ""
         if rationale:
-            summary_lines.append("### Rationale")
-            summary_lines.append(rationale)
-            summary_lines.append("")
+            rationale_html = f"""
+            <div class="section-title">Rationale</div>
+            <div class="rationale">{rationale}</div>"""
 
-        summary_lines.append(f"*Completed in {minutes}m {seconds}s*")
-        if delivery_line:
-            summary_lines.append(delivery_line)
+        deviation = forecast.get("deviation_pct", "N/A")
+        weeks = forecast.get("weeks_declining", "N/A")
+        health = crm.get("health_score", "N/A")
+        renewal = crm.get("days_to_renewal", "N/A")
+        tickets = crm.get("open_support_tickets", "N/A")
+        critical = crm.get("critical_tickets", 0)
 
-        msg = cl.Message(content="", elements=elements)
-        await msg.send()
-        for line in summary_lines:
-            await msg.stream_token(line + "\n")
-            await asyncio.sleep(_STREAM_DELAY * 5)
-        await msg.update()
+        html = f"""<div class="report-card">
+  <h2>Investigation Complete</h2>
+  <span class="risk-badge {risk_css}">{risk_label}</span>
+  <span style="color:#8B8FA3;margin-left:8px;font-size:0.9rem;">{risk_score} / 100</span>
+
+  <div class="kpi-grid">
+    <div class="kpi-item">
+      <div class="kpi-label">Volume Change</div>
+      <div class="kpi-value">{deviation}%</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Weeks Declining</div>
+      <div class="kpi-value">{weeks}</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Health Score</div>
+      <div class="kpi-value">{health}/100</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Days to Renewal</div>
+      <div class="kpi-value">{renewal}</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Open Tickets</div>
+      <div class="kpi-value">{tickets}</div>
+    </div>
+    <div class="kpi-item">
+      <div class="kpi-label">Critical Tickets</div>
+      <div class="kpi-value">{critical}</div>
+    </div>
+  </div>
+
+  <div class="section-title">Recommended Actions</div>
+  {recs_html}
+  {rationale_html}
+
+  <div class="footer">
+    Completed in {minutes}m {seconds}s{delivery_html}
+  </div>
+</div>"""
+
+        await cl.Message(content=html, elements=elements).send()
 
     else:
         await _stream_message(
