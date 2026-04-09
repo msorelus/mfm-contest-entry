@@ -39,16 +39,22 @@
     if (!c) { setTimeout(startObserver, 500); return; }
 
     new MutationObserver(function () {
-      // Always scroll — simple and reliable
-      scrollToBottom();
+      // Pause auto-scroll when action buttons are waiting for user input
+      var hasActions = c.querySelectorAll("button").length > 0 &&
+        (c.innerHTML.includes("Approve") || c.innerHTML.includes("Revise"));
+      if (!hasActions) {
+        scrollToBottom();
+      }
     }).observe(c, { childList: true, subtree: true, characterData: true });
   }
 
-  // Also poll as backup
+  // Also poll as backup (skip when action buttons visible)
   var lastHeight = 0;
   setInterval(function () {
     var c = getScrollContainer();
-    if (c && c.scrollHeight !== lastHeight) {
+    if (!c) return;
+    var hasActions = c.innerHTML.includes("Approve") || c.innerHTML.includes("Revise");
+    if (!hasActions && c.scrollHeight !== lastHeight) {
       lastHeight = c.scrollHeight;
       scrollToBottom();
     }
