@@ -1,13 +1,21 @@
 """Chainlit chat UI for the MFM Churn Risk Orchestrator.
 
-Run with:  chainlit run src/chat.py -w
+Run with:  chainlit run src/chat.py -w --port 8080
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
+import sys
 import time
+
+# Ensure the project root is on sys.path so `from src import ...` works
+# when Chainlit loads this file directly.
+_project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
 
 import chainlit as cl
 from azure.identity.aio import AzureCliCredential

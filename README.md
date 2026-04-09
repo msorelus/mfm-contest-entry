@@ -91,8 +91,10 @@ chainlit run src/chat.py -w
 The Chainlit chat interface provides a browser-based experience where you can watch agents work in real-time:
 
 ```bash
+# Requires Python 3.13 (3.14 has anyio/starlette compatibility issues)
+python3.13 -m venv .venv-chat && source .venv-chat/bin/activate
 pip install -e ".[chat]"
-chainlit run src/chat.py -w
+chainlit run src/chat.py --port 8080
 ```
 
 Open `http://localhost:8080` — you'll see:
