@@ -1,6 +1,8 @@
-/* Transparent scrollbar that blends with the app background */
+/* MFM Churn Risk Orchestrator — Custom Theme
+   Microsoft-aligned dark UI with Fluent design language */
 
-/* Webkit browsers (Chrome, Edge, Safari) */
+/* ========== Scrollbar ========== */
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -11,16 +13,160 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.22);
 }
 
-/* Firefox */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+/* ========== Root Theme Tokens ========== */
+
+:root {
+  /* Fluent Brand Ramp */
+  --brand-primary: #0078D4;
+  --brand-hover: #106EBE;
+  --brand-subtle: rgba(0, 120, 212, 0.08);
+
+  /* Surfaces */
+  --surface-bg: #0F0F11;
+  --surface-card: #1A1B1F;
+  --surface-elevated: #232429;
+  --surface-border: rgba(255, 255, 255, 0.06);
+
+  /* Text */
+  --text-primary: #F0F0F0;
+  --text-secondary: #8B8FA3;
+  --text-muted: #5C5F72;
+}
+
+/* ========== Global Background ========== */
+
+body,
+html {
+  background: var(--surface-bg) !important;
+}
+
+/* ========== Hide Chainlit Branding ========== */
+
+/* Watermark / "Built with Chainlit" */
+a[href*="chainlit.io"],
+a[href*="github.com/Chainlit"],
+[class*="watermark"],
+[data-testid="watermark"] {
+  display: none !important;
+}
+
+/* ========== Message Bubbles ========== */
+
+/* Assistant messages */
+.prose {
+  color: var(--text-primary) !important;
+}
+
+/* ========== Steps (Agent Trace) ========== */
+
+/* Step containers — subtle card feel */
+[class*="step-container"],
+[class*="Step"] {
+  border-radius: 8px !important;
+}
+
+/* ========== Action Buttons ========== */
+
+/* Primary action buttons (Approve, Investigate) */
+button[id*="action"] {
+  border-radius: 6px !important;
+  font-weight: 500 !important;
+  transition: all 0.15s ease !important;
+}
+
+/* ========== Input Composer ========== */
+
+/* Message input area */
+textarea,
+[class*="composer"] textarea {
+  border-radius: 12px !important;
+  border: 1px solid var(--surface-border) !important;
+  background: var(--surface-card) !important;
+  color: var(--text-primary) !important;
+  transition: border-color 0.15s ease !important;
+}
+
+textarea:focus,
+[class*="composer"] textarea:focus {
+  border-color: var(--brand-primary) !important;
+  box-shadow: 0 0 0 1px var(--brand-primary) !important;
+  outline: none !important;
+}
+
+/* ========== Header ========== */
+
+header,
+[class*="header"] {
+  border-bottom: 1px solid var(--surface-border) !important;
+}
+
+/* ========== Code Blocks ========== */
+
+pre, code {
+  border-radius: 6px !important;
+}
+
+/* ========== Tables ========== */
+
+table {
+  border-collapse: collapse !important;
+  width: 100% !important;
+}
+
+th, td {
+  border-bottom: 1px solid var(--surface-border) !important;
+  padding: 8px 12px !important;
+}
+
+th {
+  color: var(--text-secondary) !important;
+  font-weight: 500 !important;
+  text-transform: uppercase !important;
+  font-size: 0.75rem !important;
+  letter-spacing: 0.05em !important;
+}
+
+/* ========== Animations ========== */
+
+/* Smooth fade-in for new messages */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[class*="message"] {
+  animation: fadeSlideIn 0.3s ease-out !important;
+}
+
+/* ========== Loading Indicators ========== */
+
+[class*="loading"],
+[class*="spinner"] {
+  opacity: 0.7 !important;
+}
+
+/* ========== Selection ========== */
+
+::selection {
+  background: rgba(0, 120, 212, 0.3);
+  color: inherit;
 }
