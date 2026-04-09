@@ -22,6 +22,14 @@ a[href*="github.com/Chainlit"],
   display: none !important;
 }
 
+/* ========== Message area padding ========== */
+
+/* Ensure content stays above the composer — prevents last messages from
+   being visually hidden behind the input area */
+.overflow-y-auto.flex-grow > .flex.flex-col.flex-grow {
+  padding-bottom: 16px;
+}
+
 /* ========== Top gradient fade on scroll area ========== */
 
 .overflow-y-auto.flex-grow {

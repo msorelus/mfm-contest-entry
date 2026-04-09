@@ -23,7 +23,14 @@
 
   function scrollToBottom() {
     var c = getScrollContainer();
-    if (c) c.scrollTop = c.scrollHeight;
+    if (c) {
+      c.scrollTop = c.scrollHeight;
+      // Also scroll the last step/message into view as a backup
+      var steps = c.querySelectorAll(".step");
+      if (steps.length > 0) {
+        steps[steps.length - 1].scrollIntoView({ behavior: "smooth", block: "end" });
+      }
+    }
   }
 
   // --- Top gradient ---
