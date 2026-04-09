@@ -53,12 +53,12 @@ RISK_LABELS = {
     "Low": "LOW",
 }
 
-# Stream delay per token (seconds) — fast enough to feel real-time
-_STREAM_DELAY = 0.01
+# Stream delay per token (seconds) — tuned for natural reading pace
+_STREAM_DELAY = 0.018
 
 
 async def _stream_message(text: str, **kwargs) -> cl.Message:
-    """Send a message that streams in word-by-word."""
+    """Send a message that streams in word-by-word at a steady pace."""
     msg = cl.Message(content="", **kwargs)
     await msg.send()
     for token in text.split(" "):
@@ -295,7 +295,7 @@ async def _run_investigation(user_message: str) -> None:
         await msg.send()
         for line in summary_lines:
             await msg.stream_token(line + "\n")
-            await asyncio.sleep(_STREAM_DELAY * 3)
+            await asyncio.sleep(_STREAM_DELAY * 5)
         await msg.update()
 
     else:

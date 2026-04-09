@@ -388,17 +388,16 @@ async def run_investigation_chat(
                                 current_agent, elapsed, agent_outputs[current_agent]
                             )
 
-                        agent_name = event.executor_id or "Agent"
+                        current_agent = event.executor_id or "Agent"
                         last_message_id = message_id
-                        current_agent = agent_name
                         current_text = []
                         agent_start_time = time.time()
-                        await handler.on_agent_start(agent_name)
+                        await handler.on_agent_start(current_agent)
 
                     text_chunk = str(event.data)
                     current_text.append(text_chunk)
                     all_streamed_text.append(text_chunk)
-                    await handler.on_agent_stream(agent_name, text_chunk)
+                    await handler.on_agent_stream(current_agent, text_chunk)
 
                 # --- Plan review request ---
                 elif (
