@@ -22,21 +22,6 @@ a[href*="github.com/Chainlit"],
   display: none !important;
 }
 
-/* ========== Composer area ========== */
-
-/* Composer wrapper — fade out during streaming */
-body.is-streaming .bg-accent {
-  opacity: 0.25 !important;
-  pointer-events: none !important;
-  transition: opacity 0.6s ease !important;
-}
-
-body:not(.is-streaming) .bg-accent {
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  transition: opacity 0.6s ease !important;
-}
-
 /* ========== Top gradient fade on scroll area ========== */
 
 .overflow-y-auto.flex-grow {
