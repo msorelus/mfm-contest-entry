@@ -53,6 +53,20 @@ RISK_LABELS = {
     "Low": "LOW",
 }
 
+# Stream delay per token (seconds) — fast enough to feel real-time
+_STREAM_DELAY = 0.01
+
+
+async def _stream_message(text: str, **kwargs) -> cl.Message:
+    """Send a message that streams in word-by-word."""
+    msg = cl.Message(content="", **kwargs)
+    await msg.send()
+    for token in text.split(" "):
+        await msg.stream_token(token + " ")
+        await asyncio.sleep(_STREAM_DELAY)
+    await msg.update()
+    return msg
+
 
 class ChainlitHandler:
     """Maps orchestration events to Chainlit Steps and Messages (inline in chat)."""
@@ -62,13 +76,11 @@ class ChainlitHandler:
         self._step_start: float = 0.0
 
     async def on_investigation_start(self, account_name: str, account_id: str) -> None:
-        await cl.Message(
-            content=(
-                f"**Starting investigation for {account_name}** (`{account_id}`)\n\n"
-                f"Loading {config.LOOKBACK_WEEKS} weeks of transaction data and "
-                f"pre-computing statistical analysis..."
-            ),
-        ).send()
+        await _stream_message(
+            f"**Starting investigation for {account_name}** (`{account_id}`)\n\n"
+            f"Loading {config.LOOKBACK_WEEKS} weeks of transaction data and "
+            f"pre-computing statistical analysis..."
+        )
 
     async def on_plan_review(
         self, plan_text: str, event_data: MagenticPlanReviewRequest
@@ -100,7 +112,7 @@ class ChainlitHandler:
                 await cl.Message(content=f"Revision sent: _{feedback.content}_").send()
                 return event_data.revise(feedback.content)
 
-        await cl.Message(content="Plan approved — agents starting...").send()
+        await _stream_message("Plan approved — agents starting...")
         return event_data.approve()
 
     async def on_agent_start(self, agent_name: str) -> None:
@@ -155,12 +167,10 @@ class ChainlitHandler:
             await self._active_step.update()
             self._active_step = None
 
-        await cl.Message(
-            content=(
-                f"**Workflow interrupted** — recovered output from "
-                f"**{agent_count}** agent(s): {', '.join(agent_names)}"
-            ),
-        ).send()
+        await _stream_message(
+            f"**Workflow interrupted** — recovered output from "
+            f"**{agent_count}** agent(s): {', '.join(agent_names)}"
+        )
 
 
 async def _run_investigation(user_message: str) -> None:
@@ -212,35 +222,7 @@ async def _run_investigation(user_message: str) -> None:
         crm = report_dict.get("crm_context", {})
         recs = report_dict.get("recommendations", [])
 
-        summary_lines = [
-            f"## Investigation Complete",
-            f"",
-            f"| Metric | Value |",
-            f"|--------|-------|",
-            f"| **Risk Level** | **{risk_label}** ({risk_score}/100) |",
-            f"| **Volume Change** | {forecast.get('deviation_pct', 'N/A')}% |",
-            f"| **Weeks Declining** | {forecast.get('weeks_declining', 'N/A')} |",
-            f"| **Health Score** | {crm.get('health_score', 'N/A')}/100 |",
-            f"| **Days to Renewal** | {crm.get('days_to_renewal', 'N/A')} |",
-            f"| **Open Tickets** | {crm.get('open_support_tickets', 'N/A')} ({crm.get('critical_tickets', 0)} critical) |",
-            f"",
-        ]
-
-        if recs:
-            summary_lines.append("### Recommended Actions")
-            for i, rec in enumerate(recs, 1):
-                summary_lines.append(f"{i}. {rec}")
-            summary_lines.append("")
-
-        rationale = report_dict.get("rationale", "")
-        if rationale:
-            summary_lines.append(f"### Rationale")
-            summary_lines.append(rationale)
-            summary_lines.append("")
-
-        summary_lines.append(f"*Completed in {minutes}m {seconds}s*")
-
-        # Save report JSON as viewable file
+        # Pre-build elements (card, JSON) before streaming so they attach correctly
         report_json_str = json.dumps(report_dict, indent=2)
         elements = [
             cl.Text(
@@ -251,7 +233,7 @@ async def _run_investigation(user_message: str) -> None:
             ),
         ]
 
-        # Build and save Adaptive Card
+        delivery_line = ""
         try:
             card = build_adaptive_card(report_dict)
             card_json_str = json.dumps(card, indent=2)
@@ -272,25 +254,56 @@ async def _run_investigation(user_message: str) -> None:
 
             teams_sent = await send_to_teams(card, config.TEAMS_WEBHOOK_URL)
             if teams_sent:
-                summary_lines.append("\n**Adaptive Card delivered to Teams**")
+                delivery_line = "\n**Adaptive Card delivered to Teams**"
             elif config.TEAMS_WEBHOOK_URL:
-                summary_lines.append("\nTeams delivery failed")
+                delivery_line = "\nTeams delivery failed"
         except Exception:
             pass
 
-        await cl.Message(
-            content="\n".join(summary_lines),
-            elements=elements,
-        ).send()
+        # Stream the report line-by-line
+        summary_lines = [
+            "## Investigation Complete",
+            "",
+            "| Metric | Value |",
+            "|--------|-------|",
+            f"| **Risk Level** | **{risk_label}** ({risk_score}/100) |",
+            f"| **Volume Change** | {forecast.get('deviation_pct', 'N/A')}% |",
+            f"| **Weeks Declining** | {forecast.get('weeks_declining', 'N/A')} |",
+            f"| **Health Score** | {crm.get('health_score', 'N/A')}/100 |",
+            f"| **Days to Renewal** | {crm.get('days_to_renewal', 'N/A')} |",
+            f"| **Open Tickets** | {crm.get('open_support_tickets', 'N/A')} ({crm.get('critical_tickets', 0)} critical) |",
+            "",
+        ]
+
+        if recs:
+            summary_lines.append("### Recommended Actions")
+            for i, rec in enumerate(recs, 1):
+                summary_lines.append(f"{i}. {rec}")
+            summary_lines.append("")
+
+        rationale = report_dict.get("rationale", "")
+        if rationale:
+            summary_lines.append("### Rationale")
+            summary_lines.append(rationale)
+            summary_lines.append("")
+
+        summary_lines.append(f"*Completed in {minutes}m {seconds}s*")
+        if delivery_line:
+            summary_lines.append(delivery_line)
+
+        msg = cl.Message(content="", elements=elements)
+        await msg.send()
+        for line in summary_lines:
+            await msg.stream_token(line + "\n")
+            await asyncio.sleep(_STREAM_DELAY * 3)
+        await msg.update()
 
     else:
-        await cl.Message(
-            content=(
-                f"Could not parse structured JSON from report.\n\n"
-                f"```\n{final_report_text[:1000]}\n```\n\n"
-                f"*Completed in {minutes}m {seconds}s*"
-            ),
-        ).send()
+        await _stream_message(
+            f"Could not parse structured JSON from report.\n\n"
+            f"```\n{final_report_text[:1000]}\n```\n\n"
+            f"*Completed in {minutes}m {seconds}s*"
+        )
 
     # Save full report text
     output_dir = config.PROJECT_ROOT / "output"
