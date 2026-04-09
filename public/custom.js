@@ -14,47 +14,56 @@
 
   // --- Find scroll container ---
   function getScrollContainer() {
-    var candidates = document.querySelectorAll(".overflow-y-auto.flex-grow");
-    for (var i = 0; i < candidates.length; i++) {
-      if (candidates[i].clientHeight > 100) return candidates[i];
+    // Target the outer scrollable: div.relative.flex.flex-col...overflow-y-auto
+    var el = document.querySelector(".relative.flex.flex-col.flex-grow.overflow-y-auto");
+    if (el && el.clientHeight > 100) return el;
+    // Fallback
+    var all = document.querySelectorAll(".overflow-y-auto.flex-grow");
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].clientHeight > 100) return all[i];
     }
     return null;
   }
 
+  // --- Debounced scroll to bottom ---
+  var scrollTimer = null;
   function scrollToBottom() {
-    var c = getScrollContainer();
-    if (c) {
-      c.scrollTop = c.scrollHeight;
-      // Also scroll the last step/message into view as a backup
-      var steps = c.querySelectorAll(".step");
-      if (steps.length > 0) {
-        steps[steps.length - 1].scrollIntoView({ behavior: "smooth", block: "end" });
-      }
-    }
+    if (scrollTimer) return; // Already scheduled
+    scrollTimer = setTimeout(function () {
+      scrollTimer = null;
+      var c = getScrollContainer();
+      if (c) c.scrollTop = c.scrollHeight;
+    }, 50);
   }
 
-  // --- Always scroll to bottom on ANY content change ---
+  // --- Check if action buttons are waiting for user ---
+  function hasActionButtons() {
+    var btns = document.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      var t = btns[i].textContent;
+      if (t && (t.indexOf("Approve") !== -1 || t.indexOf("Revise") !== -1)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // --- MutationObserver auto-scroll ---
   function startObserver() {
     var c = getScrollContainer();
     if (!c) { setTimeout(startObserver, 500); return; }
 
     new MutationObserver(function () {
-      // Pause auto-scroll when action buttons are waiting for user input
-      var hasActions = c.querySelectorAll("button").length > 0 &&
-        (c.innerHTML.includes("Approve") || c.innerHTML.includes("Revise"));
-      if (!hasActions) {
-        scrollToBottom();
-      }
+      if (!hasActionButtons()) scrollToBottom();
     }).observe(c, { childList: true, subtree: true, characterData: true });
   }
 
-  // Also poll as backup (skip when action buttons visible)
+  // Polling backup
   var lastHeight = 0;
   setInterval(function () {
     var c = getScrollContainer();
     if (!c) return;
-    var hasActions = c.innerHTML.includes("Approve") || c.innerHTML.includes("Revise");
-    if (!hasActions && c.scrollHeight !== lastHeight) {
+    if (!hasActionButtons() && c.scrollHeight !== lastHeight) {
       lastHeight = c.scrollHeight;
       scrollToBottom();
     }

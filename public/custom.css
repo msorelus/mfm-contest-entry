@@ -26,7 +26,7 @@ a[href*="github.com/Chainlit"],
 
 /* White at top, fading to transparent — header floats over content */
 .p-3.flex.h-\[60px\] {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 0%, transparent 100%) !important;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, transparent 100%) !important;
   border-bottom: none !important;
 }
 

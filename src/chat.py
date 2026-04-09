@@ -11,6 +11,7 @@ import logging
 import os
 import sys
 import time
+import traceback
 
 # Ensure the project root is on sys.path so `from src import ...` works
 # when Chainlit loads this file directly.
@@ -28,15 +29,14 @@ from agent_framework.orchestrations import (
 
 from src import config
 from src.tools.data_loader import load_transaction_csv, load_account_metadata
-from src.workflows.churn_investigation import build_task_prompt, run_investigation_chat
+from src.workflows.churn_investigation import run_investigation_chat
 from src.delivery.teams_card import build_adaptive_card, parse_report_json, send_to_teams
 
-# Suppress noisy SDK logs (same as main.py)
+# Suppress noisy SDK logs
 logging.getLogger("agent_framework_orchestrations").setLevel(logging.ERROR)
 logging.getLogger("agent_framework").setLevel(logging.ERROR)
 logging.getLogger("azure").setLevel(logging.ERROR)
 
-# Lucide icon names mapped to each agent
 AGENT_ICONS = {
     "ForecastAnalyst": "trending-down",
     "CRMIntelligence": "building-2",
@@ -45,7 +45,6 @@ AGENT_ICONS = {
     "Manager": "target",
 }
 
-# Lucide icon names for risk levels
 RISK_LABELS = {
     "Critical": "CRITICAL",
     "High": "HIGH",
@@ -53,39 +52,36 @@ RISK_LABELS = {
     "Low": "LOW",
 }
 
-# Stream delay per token (seconds) — tuned for natural reading pace
-_STREAM_DELAY = 0.018
-
-
-async def _stream_message(text: str, **kwargs) -> cl.Message:
-    """Send a message that streams in word-by-word at a steady pace."""
-    msg = cl.Message(content="", **kwargs)
-    await msg.send()
-    for token in text.split(" "):
-        await msg.stream_token(token + " ")
-        await asyncio.sleep(_STREAM_DELAY)
-    await msg.update()
-    return msg
-
 
 class ChainlitHandler:
-    """Maps orchestration events to Chainlit Steps and Messages (inline in chat)."""
+    """Maps orchestration events to Chainlit Steps and Messages."""
 
     def __init__(self):
         self._active_step: cl.Step | None = None
         self._step_start: float = 0.0
 
+    async def _close_active_step(self):
+        """Safely close the current step if one is open."""
+        if self._active_step is not None:
+            try:
+                self._active_step.end = True
+                await self._active_step.update()
+            except Exception:
+                pass
+            self._active_step = None
+
     async def on_investigation_start(self, account_name: str, account_id: str) -> None:
-        await _stream_message(
-            f"**Starting investigation for {account_name}** (`{account_id}`)\n\n"
-            f"Loading {config.LOOKBACK_WEEKS} weeks of transaction data and "
-            f"pre-computing statistical analysis..."
-        )
+        await cl.Message(
+            content=(
+                f"**Starting investigation for {account_name}** (`{account_id}`)\n\n"
+                f"Loading {config.LOOKBACK_WEEKS} weeks of transaction data and "
+                f"pre-computing statistical analysis..."
+            ),
+        ).send()
 
     async def on_plan_review(
         self, plan_text: str, event_data: MagenticPlanReviewRequest
     ) -> MagenticPlanReviewResponse:
-        """Show the plan with Approve/Revise action buttons."""
         res = await cl.AskActionMessage(
             content=f"**Investigation Plan**\n\n{plan_text}",
             actions=[
@@ -112,37 +108,31 @@ class ChainlitHandler:
                 await cl.Message(content=f"Revision sent: _{feedback.content}_").send()
                 return event_data.revise(feedback.content)
 
-        await _stream_message("Plan approved — agents starting...")
+        await cl.Message(content="Plan approved — agents starting...").send()
         return event_data.approve()
 
     async def on_agent_start(self, agent_name: str) -> None:
-        if self._active_step:
-            self._active_step.end = True
-            await self._active_step.update()
+        await self._close_active_step()
 
         icon = AGENT_ICONS.get(agent_name, "bot")
         step = cl.Step(name=agent_name, type="run", icon=icon)
-        step.input = f"Agent {agent_name} is working..."
         self._active_step = step
         self._step_start = time.time()
         await step.send()
 
     async def on_agent_stream(self, agent_name: str, chunk: str) -> None:
-        if self._active_step:
+        if self._active_step is not None:
             await self._active_step.stream_token(chunk)
 
     async def on_agent_done(self, agent_name: str, elapsed: float, output: str) -> None:
-        if self._active_step:
+        if self._active_step is not None:
             self._active_step.name = f"{agent_name} ({elapsed:.0f}s)"
-            display_output = output[:500] + "..." if len(output) > 500 else output
-            self._active_step.output = display_output
             self._active_step.end = True
             await self._active_step.update()
             self._active_step = None
 
     async def on_tool_call(self, tool_name: str, args: dict) -> None:
-        """Show tool calls as nested steps inside the current agent step."""
-        if self._active_step:
+        if self._active_step is not None:
             tool_step = cl.Step(
                 name=tool_name,
                 type="tool",
@@ -152,25 +142,24 @@ class ChainlitHandler:
             arg_str = ", ".join(f"{k}={v}" for k, v in args.items()) if args else ""
             tool_step.input = arg_str
             await tool_step.send()
-            cl.user_session.set(f"tool_step_{tool_name}", tool_step)
+            cl.user_session.set(f"_tool_{tool_name}", tool_step)
 
     async def on_tool_result(self, tool_name: str, result: str) -> None:
-        tool_step = cl.user_session.get(f"tool_step_{tool_name}")
-        if tool_step:
+        tool_step = cl.user_session.get(f"_tool_{tool_name}")
+        if tool_step is not None:
             tool_step.output = result
             tool_step.end = True
             await tool_step.update()
+            cl.user_session.set(f"_tool_{tool_name}", None)
 
     async def on_error_recovery(self, agent_count: int, agent_names: list[str]) -> None:
-        if self._active_step:
-            self._active_step.end = True
-            await self._active_step.update()
-            self._active_step = None
-
-        await _stream_message(
-            f"**Workflow interrupted** — recovered output from "
-            f"**{agent_count}** agent(s): {', '.join(agent_names)}"
-        )
+        await self._close_active_step()
+        await cl.Message(
+            content=(
+                f"**Workflow interrupted** — recovered output from "
+                f"**{agent_count}** agent(s): {', '.join(agent_names)}"
+            ),
+        ).send()
 
 
 async def _run_investigation(user_message: str) -> None:
@@ -204,6 +193,12 @@ async def _run_investigation(user_message: str) -> None:
             account_name=account_name,
             handler=handler,
         )
+    except Exception as exc:
+        await handler._close_active_step()
+        await cl.Message(
+            content=f"**Investigation failed:** {type(exc).__name__}: {exc}"
+        ).send()
+        return
     finally:
         await credential.close()
 
@@ -248,8 +243,7 @@ async def _run_investigation(user_message: str) -> None:
 
             card_output = config.PROJECT_ROOT / "output"
             card_output.mkdir(exist_ok=True)
-            card_file = card_output / f"card_{account_id}.json"
-            with open(card_file, "w") as f:
+            with open(card_output / f"card_{account_id}.json", "w") as f:
                 json.dump(card, f, indent=2)
 
             teams_sent = await send_to_teams(card, config.TEAMS_WEBHOOK_URL)
@@ -258,7 +252,6 @@ async def _run_investigation(user_message: str) -> None:
         except Exception:
             pass
 
-        # Build polished HTML report card
         recs_html = ""
         for i, rec in enumerate(recs, 1):
             recs_html += f'<div class="recommendation"><strong>{i}.</strong> {rec}</div>'
@@ -266,9 +259,10 @@ async def _run_investigation(user_message: str) -> None:
         rationale = report_dict.get("rationale", "")
         rationale_html = ""
         if rationale:
-            rationale_html = f"""
-            <div class="section-title">Rationale</div>
-            <div class="rationale">{rationale}</div>"""
+            rationale_html = (
+                '<div class="section-title">Rationale</div>'
+                f'<div class="rationale">{rationale}</div>'
+            )
 
         deviation = forecast.get("deviation_pct", "N/A")
         weeks = forecast.get("weeks_declining", "N/A")
@@ -281,66 +275,43 @@ async def _run_investigation(user_message: str) -> None:
   <h2>Investigation Complete</h2>
   <span class="risk-badge {risk_css}">{risk_label}</span>
   <span style="color:#8B8FA3;margin-left:8px;font-size:0.9rem;">{risk_score} / 100</span>
-
   <div class="kpi-grid">
-    <div class="kpi-item">
-      <div class="kpi-label">Volume Change</div>
-      <div class="kpi-value">{deviation}%</div>
-    </div>
-    <div class="kpi-item">
-      <div class="kpi-label">Weeks Declining</div>
-      <div class="kpi-value">{weeks}</div>
-    </div>
-    <div class="kpi-item">
-      <div class="kpi-label">Health Score</div>
-      <div class="kpi-value">{health}/100</div>
-    </div>
-    <div class="kpi-item">
-      <div class="kpi-label">Days to Renewal</div>
-      <div class="kpi-value">{renewal}</div>
-    </div>
-    <div class="kpi-item">
-      <div class="kpi-label">Open Tickets</div>
-      <div class="kpi-value">{tickets}</div>
-    </div>
-    <div class="kpi-item">
-      <div class="kpi-label">Critical Tickets</div>
-      <div class="kpi-value">{critical}</div>
-    </div>
+    <div class="kpi-item"><div class="kpi-label">Volume Change</div><div class="kpi-value">{deviation}%</div></div>
+    <div class="kpi-item"><div class="kpi-label">Weeks Declining</div><div class="kpi-value">{weeks}</div></div>
+    <div class="kpi-item"><div class="kpi-label">Health Score</div><div class="kpi-value">{health}/100</div></div>
+    <div class="kpi-item"><div class="kpi-label">Days to Renewal</div><div class="kpi-value">{renewal}</div></div>
+    <div class="kpi-item"><div class="kpi-label">Open Tickets</div><div class="kpi-value">{tickets}</div></div>
+    <div class="kpi-item"><div class="kpi-label">Critical Tickets</div><div class="kpi-value">{critical}</div></div>
   </div>
-
   <div class="section-title">Recommended Actions</div>
   {recs_html}
   {rationale_html}
-
-  <div class="footer">
-    Completed in {minutes}m {seconds}s{delivery_html}
-  </div>
+  <div class="footer">Completed in {minutes}m {seconds}s{delivery_html}</div>
 </div>"""
 
         await cl.Message(content=html, elements=elements).send()
 
     else:
-        await _stream_message(
-            f"Could not parse structured JSON from report.\n\n"
-            f"```\n{final_report_text[:1000]}\n```\n\n"
-            f"*Completed in {minutes}m {seconds}s*"
-        )
+        await cl.Message(
+            content=(
+                f"Could not parse structured JSON from report.\n\n"
+                f"```\n{final_report_text[:1000]}\n```\n\n"
+                f"*Completed in {minutes}m {seconds}s*"
+            ),
+        ).send()
 
-    # Save full report text
+    # Save full report
     output_dir = config.PROJECT_ROOT / "output"
     output_dir.mkdir(exist_ok=True)
-    report_file = output_dir / f"report_{account_id}.txt"
-    with open(report_file, "w") as f:
+    with open(output_dir / f"report_{account_id}.txt", "w") as f:
         f.write(final_report_text)
 
 
-# --- Chainlit lifecycle hooks ---
+# --- Chainlit hooks ---
 
 
 @cl.on_chat_start
 async def on_chat_start():
-    """Send welcome message with a preset investigation prompt."""
     actions = [
         cl.Action(
             name="investigate_contoso",
@@ -369,7 +340,6 @@ async def on_chat_start():
 
 @cl.action_callback("investigate_contoso")
 async def on_investigate_contoso(action: cl.Action):
-    """Handle the preset investigation button."""
     await action.remove()
     await cl.Message(content=action.payload["value"], author="You").send()
     await _run_investigation(action.payload["value"])
@@ -377,5 +347,4 @@ async def on_investigate_contoso(action: cl.Action):
 
 @cl.on_message
 async def on_message(message: cl.Message):
-    """Handle user messages — trigger an investigation."""
     await _run_investigation(message.content)

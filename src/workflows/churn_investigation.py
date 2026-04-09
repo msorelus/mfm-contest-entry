@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import time
 from typing import cast
 
@@ -349,8 +350,6 @@ async def run_investigation_chat(
 
     Returns the final report text.
     """
-    from src.workflows.events import InvestigationHandler
-
     workflow = build_workflow_traced(client, handler)
     task = build_task_prompt(account_id, transaction_data, account_name)
 
@@ -397,7 +396,8 @@ async def run_investigation_chat(
                     text_chunk = str(event.data)
                     current_text.append(text_chunk)
                     all_streamed_text.append(text_chunk)
-                    await handler.on_agent_stream(current_agent, text_chunk)
+                    if current_agent is not None:
+                        await handler.on_agent_stream(current_agent, text_chunk)
 
                 # --- Plan review request ---
                 elif (
@@ -467,9 +467,8 @@ async def run_investigation_chat(
     for source in candidates:
         if not source or "{" not in source:
             continue
-        import re as _re
 
-        fence_match = _re.search(r"```(?:json)?\s*(\{.+)\s*```", source, _re.DOTALL)
+        fence_match = re.search(r"```(?:json)?\s*(\{.+)\s*```", source, re.DOTALL)
         search_text = fence_match.group(1) if fence_match else source
         best_json = None
         brace_start = -1
