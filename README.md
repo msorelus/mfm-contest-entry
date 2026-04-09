@@ -95,7 +95,7 @@ pip install -e ".[chat]"
 chainlit run src/chat.py -w
 ```
 
-Open `http://localhost:8000` — you'll see:
+Open `http://localhost:8080` — you'll see:
 - **Interactive plan review** — approve or revise the investigation plan with buttons
 - **Agent trace steps** — each agent appears as an expandable step inline in the chat
 - **Tool call visibility** — CRM tool calls nest inside agent steps
