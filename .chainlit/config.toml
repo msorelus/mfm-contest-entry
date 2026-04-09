@@ -1,0 +1,13 @@
+[project]
+name = "MFM Churn Risk Orchestrator"
+enable_telemetry = false
+
+[features]
+prompt_playground = false
+multi_modal = false
+
+[UI]
+name = "Churn Risk Orchestrator"
+description = "Multi-agent investigation system for proactive churn detection"
+default_expand_messages = false
+hide_cot = false

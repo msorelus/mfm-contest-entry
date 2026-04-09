@@ -1,0 +1,338 @@
+"""Chainlit chat UI for the MFM Churn Risk Orchestrator.
+
+Run with:  chainlit run src/chat.py -w
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+import chainlit as cl
+from azure.identity.aio import AzureCliCredential
+from agent_framework.foundry import FoundryChatClient
+from agent_framework.orchestrations import (
+    MagenticPlanReviewRequest,
+    MagenticPlanReviewResponse,
+)
+
+from src import config
+from src.tools.data_loader import load_transaction_csv, load_account_metadata
+from src.workflows.churn_investigation import build_task_prompt, run_investigation_chat
+from src.delivery.teams_card import build_adaptive_card, parse_report_json, send_to_teams
+
+# Suppress noisy SDK logs (same as main.py)
+logging.getLogger("agent_framework_orchestrations").setLevel(logging.ERROR)
+logging.getLogger("agent_framework").setLevel(logging.ERROR)
+logging.getLogger("azure").setLevel(logging.ERROR)
+
+AGENT_ICONS = {
+    "ForecastAnalyst": "📊",
+    "CRMIntelligence": "🏢",
+    "ContextResearcher": "🌐",
+    "ReportGenerator": "📋",
+    "Manager": "🎯",
+}
+
+RISK_ICONS = {
+    "Critical": "🔴",
+    "High": "🟠",
+    "Medium": "🟡",
+    "Low": "🟢",
+}
+
+
+class ChainlitHandler:
+    """Maps orchestration events to Chainlit Steps and Messages (inline in chat)."""
+
+    def __init__(self):
+        self._active_step: cl.Step | None = None
+        self._step_start: float = 0.0
+
+    async def on_investigation_start(self, account_name: str, account_id: str) -> None:
+        await cl.Message(
+            content=(
+                f"🔍 **Starting investigation for {account_name}** (`{account_id}`)\n\n"
+                f"Loading {config.LOOKBACK_WEEKS} weeks of transaction data and "
+                f"pre-computing statistical analysis..."
+            ),
+        ).send()
+
+    async def on_plan_review(
+        self, plan_text: str, event_data: MagenticPlanReviewRequest
+    ) -> MagenticPlanReviewResponse:
+        """Show the plan with Approve/Revise action buttons."""
+        res = await cl.AskActionMessage(
+            content=f"📋 **Investigation Plan**\n\n{plan_text}",
+            actions=[
+                cl.Action(
+                    name="approve",
+                    label="✅ Approve Plan",
+                    payload={"value": "approve"},
+                ),
+                cl.Action(
+                    name="revise",
+                    label="✏️ Revise Plan",
+                    payload={"value": "revise"},
+                ),
+            ],
+        ).send()
+
+        if res and res.get("payload", {}).get("value") == "revise":
+            feedback = await cl.AskUserMessage(
+                content="Enter your revision feedback:"
+            ).send()
+            if feedback:
+                await cl.Message(content=f"📝 Revision sent: _{feedback.content}_").send()
+                return event_data.revise(feedback.content)
+
+        await cl.Message(content="✅ Plan approved — agents starting...").send()
+        return event_data.approve()
+
+    async def on_agent_start(self, agent_name: str) -> None:
+        # Close any previous step
+        if self._active_step:
+            self._active_step.end = True
+            await self._active_step.update()
+
+        icon = AGENT_ICONS.get(agent_name, "🤖")
+        step = cl.Step(name=f"{icon} {agent_name}", type="run")
+        step.input = f"Agent {agent_name} is working..."
+        self._active_step = step
+        self._step_start = time.time()
+        await step.send()
+
+    async def on_agent_stream(self, agent_name: str, chunk: str) -> None:
+        if self._active_step:
+            await self._active_step.stream_token(chunk)
+
+    async def on_agent_done(self, agent_name: str, elapsed: float, output: str) -> None:
+        if self._active_step:
+            icon = AGENT_ICONS.get(agent_name, "🤖")
+            self._active_step.name = f"{icon} {agent_name} ({elapsed:.0f}s)"
+            # Truncate output for the step display
+            display_output = output[:500] + "..." if len(output) > 500 else output
+            self._active_step.output = display_output
+            self._active_step.end = True
+            await self._active_step.update()
+            self._active_step = None
+
+    async def on_tool_call(self, tool_name: str, args: dict) -> None:
+        """Show tool calls as nested steps inside the current agent step."""
+        if self._active_step:
+            tool_step = cl.Step(
+                name=f"🔧 {tool_name}",
+                type="tool",
+                parent_id=self._active_step.id,
+            )
+            arg_str = ", ".join(f"{k}={v}" for k, v in args.items()) if args else ""
+            tool_step.input = arg_str
+            await tool_step.send()
+            # Store for on_tool_result to close
+            cl.user_session.set(f"tool_step_{tool_name}", tool_step)
+
+    async def on_tool_result(self, tool_name: str, result: str) -> None:
+        tool_step = cl.user_session.get(f"tool_step_{tool_name}")
+        if tool_step:
+            tool_step.output = result
+            tool_step.end = True
+            await tool_step.update()
+
+    async def on_error_recovery(self, agent_count: int, agent_names: list[str]) -> None:
+        if self._active_step:
+            self._active_step.end = True
+            await self._active_step.update()
+            self._active_step = None
+
+        await cl.Message(
+            content=(
+                f"⚠️ **Workflow interrupted** — recovered output from "
+                f"**{agent_count}** agent(s): {', '.join(agent_names)}"
+            ),
+        ).send()
+
+
+async def _run_investigation(user_message: str) -> None:
+    """Core investigation flow triggered by a user message."""
+    # For the demo, always use ACCT-001
+    account_id = "ACCT-001"
+    transaction_data = load_transaction_csv(account_id)
+    account_meta = load_account_metadata(account_id)
+    account_name = account_meta["account_name"] if account_meta else account_id
+
+    if not config.FOUNDRY_PROJECT_ENDPOINT:
+        await cl.Message(
+            content="❌ **FOUNDRY_PROJECT_ENDPOINT not set.** Copy `.env.example` → `.env` and configure."
+        ).send()
+        return
+
+    credential = AzureCliCredential()
+    client = FoundryChatClient(
+        project_endpoint=config.FOUNDRY_PROJECT_ENDPOINT,
+        model=config.FOUNDRY_MODEL,
+        credential=credential,
+    )
+
+    handler = ChainlitHandler()
+    start_time = time.time()
+
+    try:
+        final_report_text = await run_investigation_chat(
+            client=client,
+            account_id=account_id,
+            transaction_data=transaction_data,
+            account_name=account_name,
+            handler=handler,
+        )
+    finally:
+        await credential.close()
+
+    elapsed = time.time() - start_time
+    minutes = int(elapsed // 60)
+    seconds = int(elapsed % 60)
+
+    # --- Display final report ---
+    report_dict = parse_report_json(final_report_text)
+
+    if report_dict:
+        risk_level = report_dict.get("risk_level", "Unknown")
+        risk_icon = RISK_ICONS.get(risk_level, "⚪")
+        risk_score = report_dict.get("risk_score", "N/A")
+        forecast = report_dict.get("forecast_deviation", {})
+        crm = report_dict.get("crm_context", {})
+        recs = report_dict.get("recommendations", [])
+
+        summary_lines = [
+            f"## 📄 Investigation Complete",
+            f"",
+            f"| Metric | Value |",
+            f"|--------|-------|",
+            f"| **Risk Level** | {risk_icon} **{risk_level}** ({risk_score}/100) |",
+            f"| **Volume Change** | {forecast.get('deviation_pct', 'N/A')}% |",
+            f"| **Weeks Declining** | {forecast.get('weeks_declining', 'N/A')} |",
+            f"| **Health Score** | {crm.get('health_score', 'N/A')}/100 |",
+            f"| **Days to Renewal** | {crm.get('days_to_renewal', 'N/A')} |",
+            f"| **Open Tickets** | {crm.get('open_support_tickets', 'N/A')} ({crm.get('critical_tickets', 0)} critical) |",
+            f"",
+        ]
+
+        if recs:
+            summary_lines.append("### Recommended Actions")
+            for i, rec in enumerate(recs, 1):
+                summary_lines.append(f"{i}. {rec}")
+            summary_lines.append("")
+
+        rationale = report_dict.get("rationale", "")
+        if rationale:
+            summary_lines.append(f"### Rationale")
+            summary_lines.append(rationale)
+            summary_lines.append("")
+
+        summary_lines.append(f"*⏱ Completed in {minutes}m {seconds}s*")
+
+        # Save report JSON as downloadable file
+        report_json_str = json.dumps(report_dict, indent=2)
+        elements = [
+            cl.Text(
+                name=f"report_{account_id}.json",
+                content=report_json_str,
+                display="side",
+                language="json",
+            ),
+        ]
+
+        # Build and save Adaptive Card
+        try:
+            card = build_adaptive_card(report_dict)
+            card_json_str = json.dumps(card, indent=2)
+            elements.append(
+                cl.Text(
+                    name=f"adaptive_card_{account_id}.json",
+                    content=card_json_str,
+                    display="side",
+                    language="json",
+                ),
+            )
+
+            # Save card to output/
+            card_output = config.PROJECT_ROOT / "output"
+            card_output.mkdir(exist_ok=True)
+            card_file = card_output / f"card_{account_id}.json"
+            with open(card_file, "w") as f:
+                json.dump(card, f, indent=2)
+
+            # Send to Teams
+            teams_sent = await send_to_teams(card, config.TEAMS_WEBHOOK_URL)
+            if teams_sent:
+                summary_lines.append("\n✅ **Adaptive Card delivered to Teams**")
+            elif config.TEAMS_WEBHOOK_URL:
+                summary_lines.append("\n⚠️ Teams delivery failed")
+        except Exception:
+            pass
+
+        await cl.Message(
+            content="\n".join(summary_lines),
+            elements=elements,
+        ).send()
+
+    else:
+        await cl.Message(
+            content=(
+                f"⚠️ Could not parse structured JSON from report.\n\n"
+                f"```\n{final_report_text[:1000]}\n```\n\n"
+                f"*⏱ Completed in {minutes}m {seconds}s*"
+            ),
+        ).send()
+
+    # Save full report text
+    output_dir = config.PROJECT_ROOT / "output"
+    output_dir.mkdir(exist_ok=True)
+    report_file = output_dir / f"report_{account_id}.txt"
+    with open(report_file, "w") as f:
+        f.write(final_report_text)
+
+
+# --- Chainlit lifecycle hooks ---
+
+
+@cl.on_chat_start
+async def on_chat_start():
+    """Send welcome message with a preset investigation prompt."""
+    actions = [
+        cl.Action(
+            name="investigate_contoso",
+            label="🔍 Investigate Contoso Ltd",
+            payload={"value": "Investigate Contoso Ltd for churn risk"},
+        ),
+    ]
+    await cl.Message(
+        content=(
+            "## 🔍 MFM Churn Risk Orchestrator\n"
+            "**Multi-Agent Investigation System**\n\n"
+            "I coordinate a team of AI agents to investigate churn risk for "
+            "customer accounts. Each agent specializes in a different area:\n\n"
+            "- 📊 **ForecastAnalyst** — statistical trend analysis\n"
+            "- 🏢 **CRMIntelligence** — internal account context\n"
+            "- 🌐 **ContextResearcher** — external business signals\n"
+            "- 📋 **ReportGenerator** — actionable risk report\n\n"
+            "You'll see each agent working in real-time as expandable steps "
+            "in the conversation.\n\n"
+            "**Try it:** Click the button below or type a message to start."
+        ),
+        actions=actions,
+    ).send()
+
+
+@cl.action_callback("investigate_contoso")
+async def on_investigate_contoso(action: cl.Action):
+    """Handle the preset investigation button."""
+    await action.remove()
+    await cl.Message(content=action.payload["value"], author="You").send()
+    await _run_investigation(action.payload["value"])
+
+
+@cl.on_message
+async def on_message(message: cl.Message):
+    """Handle user messages — trigger an investigation."""
+    await _run_investigation(message.content)

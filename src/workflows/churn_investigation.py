@@ -290,3 +290,211 @@ async def run_investigation(
             return best_json
 
     return final_text or "No output generated."
+
+
+# ---------------------------------------------------------------------------
+# Chat UI path — new function that emits events via InvestigationHandler
+# ---------------------------------------------------------------------------
+
+def build_workflow_traced(client: FoundryChatClient, handler):
+    """Build the Magentic workflow with traced CRM tools for the chat UI."""
+    from src.tools.traced import make_traced_crm_tools
+
+    forecast_agent = create_forecast_analyst(client)
+    context_agent = create_context_researcher(client)
+    report_agent = create_report_generator(client)
+    manager_agent = create_manager(client)
+
+    # CRM agent uses traced tools so the UI can show individual tool calls
+    traced_tools = make_traced_crm_tools(handler)
+    from agent_framework import Agent
+    from src.agents.crm_intelligence import INSTRUCTIONS as CRM_INSTRUCTIONS
+
+    crm_agent = Agent(
+        name="CRMIntelligence",
+        description=(
+            "Specialist in retrieving and summarizing CRM/account data to "
+            "provide business context for flagged accounts"
+        ),
+        instructions=CRM_INSTRUCTIONS,
+        client=client,
+        tools=traced_tools,
+    )
+
+    workflow = MagenticBuilder(
+        participants=[forecast_agent, crm_agent, context_agent, report_agent],
+        intermediate_outputs=True,
+        enable_plan_review=True,
+        manager_agent=manager_agent,
+        max_round_count=config.MAX_ROUND_COUNT,
+        max_stall_count=config.MAX_STALL_COUNT,
+        max_reset_count=config.MAX_RESET_COUNT,
+    ).build()
+
+    return workflow
+
+
+async def run_investigation_chat(
+    client: FoundryChatClient,
+    account_id: str,
+    transaction_data: str,
+    account_name: str,
+    handler,
+) -> str:
+    """Run a churn risk investigation with UI event callbacks.
+
+    This is the chat-UI counterpart to run_investigation(). The orchestration
+    logic is identical but events are emitted via *handler* instead of
+    writing to the Rich console.
+
+    Returns the final report text.
+    """
+    from src.workflows.events import InvestigationHandler
+
+    workflow = build_workflow_traced(client, handler)
+    task = build_task_prompt(account_id, transaction_data, account_name)
+
+    await handler.on_investigation_start(account_name, account_id)
+
+    pending_request: WorkflowEvent | None = None
+    pending_responses: dict[str, MagenticPlanReviewResponse] | None = None
+    output_event: WorkflowEvent | None = None
+
+    agent_outputs: dict[str, str] = {}
+    current_agent: str | None = None
+    current_text: list[str] = []
+    agent_start_time: float = 0.0
+    all_streamed_text: list[str] = []
+
+    while not output_event:
+        if pending_responses is not None:
+            stream = workflow.run(stream=True, responses=pending_responses)
+        else:
+            stream = workflow.run(task, stream=True)
+
+        last_message_id: str | None = None
+
+        try:
+            async for event in stream:
+                # --- Streaming agent output ---
+                if event.type == "output" and isinstance(event.data, AgentResponseUpdate):
+                    message_id = event.data.message_id
+                    if message_id != last_message_id:
+                        # Finish previous agent
+                        if current_agent and current_text:
+                            agent_outputs[current_agent] = "".join(current_text)
+                            elapsed = time.time() - agent_start_time
+                            await handler.on_agent_done(
+                                current_agent, elapsed, agent_outputs[current_agent]
+                            )
+
+                        agent_name = event.executor_id or "Agent"
+                        last_message_id = message_id
+                        current_agent = agent_name
+                        current_text = []
+                        agent_start_time = time.time()
+                        await handler.on_agent_start(agent_name)
+
+                    text_chunk = str(event.data)
+                    current_text.append(text_chunk)
+                    all_streamed_text.append(text_chunk)
+                    await handler.on_agent_stream(agent_name, text_chunk)
+
+                # --- Plan review request ---
+                elif (
+                    event.type == "request_info"
+                    and event.request_type is MagenticPlanReviewRequest
+                ):
+                    pending_request = event
+
+                # --- Final output ---
+                elif event.type == "output":
+                    output_event = event
+
+        except (ChatClientException, Exception) as exc:
+            if current_agent and current_text:
+                agent_outputs[current_agent] = "".join(current_text)
+                elapsed = time.time() - agent_start_time
+                await handler.on_agent_done(
+                    current_agent, elapsed, agent_outputs[current_agent]
+                )
+
+            await handler.on_error_recovery(
+                len(agent_outputs), list(agent_outputs.keys())
+            )
+
+            if agent_outputs:
+                parts = []
+                for name, text in agent_outputs.items():
+                    parts.append(f"## {name}\n{text}")
+                return "\n\n".join(parts)
+
+            return f"Investigation error: {type(exc).__name__}: {exc}"
+
+        # Handle pending plan review
+        pending_responses = None
+        if pending_request is not None:
+            review_data = cast(MagenticPlanReviewRequest, pending_request.data)
+            response = await handler.on_plan_review(
+                review_data.plan.text, review_data
+            )
+            pending_responses = {pending_request.request_id: response}
+            pending_request = None
+
+    # Finish last agent
+    if current_agent and current_text:
+        agent_outputs[current_agent] = "".join(current_text)
+        elapsed = time.time() - agent_start_time
+        await handler.on_agent_done(current_agent, elapsed, agent_outputs[current_agent])
+
+    # Extract the final report (same logic as run_investigation)
+    final_text = None
+    if isinstance(output_event.data, list):
+        messages = cast(list[Message], output_event.data)
+        final_text = messages[-1].text if messages else None
+    else:
+        final_text = str(output_event.data)
+
+    if final_text and "terminated" in final_text.lower() and agent_outputs:
+        parts = []
+        for name, text in agent_outputs.items():
+            parts.append(f"## {name}\n{text}")
+        return "\n\n".join(parts)
+
+    # Prefer ReportGenerator's JSON over manager's prose summary
+    rg_output = agent_outputs.get("ReportGenerator", "")
+    candidates = [rg_output, "".join(all_streamed_text)]
+
+    for source in candidates:
+        if not source or "{" not in source:
+            continue
+        import re as _re
+
+        fence_match = _re.search(r"```(?:json)?\s*(\{.+)\s*```", source, _re.DOTALL)
+        search_text = fence_match.group(1) if fence_match else source
+        best_json = None
+        brace_start = -1
+        while True:
+            brace_start = search_text.find("{", brace_start + 1)
+            if brace_start == -1:
+                break
+            depth = 0
+            for i in range(brace_start, len(search_text)):
+                if search_text[i] == "{":
+                    depth += 1
+                elif search_text[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        candidate = search_text[brace_start : i + 1]
+                        try:
+                            parsed = json.loads(candidate)
+                            if isinstance(parsed, dict) and "risk_score" in parsed:
+                                if best_json is None or len(candidate) > len(best_json):
+                                    best_json = candidate
+                        except json.JSONDecodeError:
+                            pass
+                        break
+        if best_json:
+            return best_json
+
+    return final_text or "No output generated."

@@ -31,3 +31,7 @@ Thumbs.db
 htmlcov/
 .coverage
 output/
+
+# Chainlit
+.chainlit/translations/
+.files/

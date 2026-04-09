@@ -80,7 +80,27 @@ python -m src.main
 
 # 5. Run in auto-approve mode (for demo recording)
 python -m src.main --auto
+
+# 6. Run the Chat UI (browser-based with agent trace)
+pip install -e ".[chat]"
+chainlit run src/chat.py -w
 ```
+
+### Chat UI
+
+The Chainlit chat interface provides a browser-based experience where you can watch agents work in real-time:
+
+```bash
+pip install -e ".[chat]"
+chainlit run src/chat.py -w
+```
+
+Open `http://localhost:8000` — you'll see:
+- **Interactive plan review** — approve or revise the investigation plan with buttons
+- **Agent trace steps** — each agent appears as an expandable step inline in the chat
+- **Tool call visibility** — CRM tool calls nest inside agent steps
+- **Streaming output** — watch agents think in real-time
+- **Final report** — risk summary with downloadable JSON + Teams delivery status
 
 ### Configuration (.env)
 
@@ -115,6 +135,7 @@ The legacy "Incoming Webhook" connector was retired Dec 31, 2025. Use the **Work
 mfm-contest-orchestrator/
 ├── src/
 │   ├── main.py                      # CLI entry point (rich terminal UI)
+│   ├── chat.py                      # Chainlit chat UI entry point
 │   ├── config.py                    # Settings from .env
 │   ├── console.py                   # Rich-based terminal output theming
 │   ├── agents/
@@ -126,11 +147,14 @@ mfm-contest-orchestrator/
 │   ├── tools/
 │   │   ├── forecast_analysis.py     # Local pandas/numpy trend analysis
 │   │   ├── crm_mock.py             # Synthetic CRM API (3 endpoints)
+│   │   ├── traced.py               # Tool wrappers for chat UI tracing
 │   │   └── data_loader.py          # Transaction CSV + metadata loader
 │   ├── workflows/
-│   │   └── churn_investigation.py   # Magentic orchestration wiring
+│   │   ├── churn_investigation.py   # Magentic orchestration wiring
+│   │   └── events.py               # InvestigationHandler protocol
 │   └── delivery/
 │       ├── teams_card.py            # Adaptive Card builder + webhook
+│       ├── models.py               # Pydantic report validation
 │       └── card_template.json       # Card template (v1.5, responsive)
 ├── data/
 │   ├── transactions.csv             # 26 weeks synthetic transaction data
@@ -138,8 +162,11 @@ mfm-contest-orchestrator/
 ├── tests/
 │   ├── test_crm_mock.py            # CRM tool tests
 │   ├── test_card_builder.py        # Card builder + JSON parser tests
-│   └── test_data_loader.py         # Data loader tests
+│   ├── test_data_loader.py         # Data loader tests
+│   └── test_chat_handler.py        # Chat handler + traced tool tests
 ├── output/                          # Generated reports + cards
+├── .chainlit/config.toml           # Chainlit UI configuration
+├── chainlit.md                     # Chat UI welcome screen
 ├── pyproject.toml                   # Dependencies
 ├── SPEC.md                          # Full implementation specification
 ├── FEASIBILITY.md                   # Feasibility analysis
@@ -276,6 +303,10 @@ Tests cover CRM mock tools, Adaptive Card builder, JSON parser, and data loader 
 - [x] Human-in-the-loop plan approval
 - [x] Auto-approve mode for recordings (`--auto`)
 - [x] Rich terminal output with agent timing + progress
+- [x] Chainlit chat UI with inline agent trace steps
+- [x] Interactive plan approve/revise in chat
+- [x] CRM tool call tracing (nested steps in chat)
+- [x] Pydantic report validation
 - [x] Error recovery for SDK crashes
 - [x] Pre-computed analysis (eliminates Code Interpreter instability)
 - [x] SDK warning log suppression for clean demo output
