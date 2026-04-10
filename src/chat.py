@@ -59,6 +59,7 @@ class ChainlitHandler:
     def __init__(self):
         self._active_step: cl.Step | None = None
         self._step_start: float = 0.0
+        self._plan_approved: bool = False
 
     async def _close_active_step(self):
         """Safely close the current step if one is open."""
@@ -82,6 +83,11 @@ class ChainlitHandler:
     async def on_plan_review(
         self, plan_text: str, event_data: MagenticPlanReviewRequest
     ) -> MagenticPlanReviewResponse:
+        # The Magentic orchestrator may request plan review multiple times.
+        # Only show the interactive approval once — auto-approve subsequent.
+        if self._plan_approved:
+            return event_data.approve()
+        
         res = await cl.AskActionMessage(
             content=f"**Investigation Plan**\n\n{plan_text}",
             actions=[
@@ -108,6 +114,7 @@ class ChainlitHandler:
                 await cl.Message(content=f"Revision sent: _{feedback.content}_").send()
                 return event_data.revise(feedback.content)
 
+        self._plan_approved = True
         await cl.Message(content="Plan approved — agents starting...").send()
         return event_data.approve()
 
