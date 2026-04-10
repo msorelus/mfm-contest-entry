@@ -115,7 +115,7 @@ class ChainlitHandler:
         await self._close_active_step()
 
         icon = AGENT_ICONS.get(agent_name, "bot")
-        step = cl.Step(name=agent_name, type="run", icon=icon)
+        step = cl.Step(name=agent_name, type="run", icon=icon, default_open=True)
         self._active_step = step
         self._step_start = time.time()
         await step.send()
@@ -138,6 +138,7 @@ class ChainlitHandler:
                 type="tool",
                 icon="wrench",
                 parent_id=self._active_step.id,
+                default_open=True,
             )
             arg_str = ", ".join(f"{k}={v}" for k, v in args.items()) if args else ""
             tool_step.input = arg_str
@@ -353,14 +354,13 @@ async def on_chat_start():
 
 @cl.action_callback("investigate_contoso")
 async def on_investigate_contoso(action: cl.Action):
-    await action.remove()
     await cl.Message(content=action.payload["value"], author="You").send()
     await _run_investigation(action.payload["value"])
 
 
 @cl.action_callback("retry_investigation")
 async def on_retry_investigation(action: cl.Action):
-    await action.remove()
+    await cl.Message(content="Retrying investigation...", author="You").send()
     await _run_investigation(action.payload["value"])
 
 
