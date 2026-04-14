@@ -10,12 +10,22 @@ from pydantic import BaseModel, Field, field_validator
 class ForecastDeviation(BaseModel):
     """Statistical forecast deviation data from the analysis tool."""
 
-    actual_volume: int | float = 0
-    predicted_volume: int | float = 0
+    actual_volume: int | float | None = 0
+    predicted_volume: int | float | None = 0
     deviation_pct: int | float = 0
     weeks_declining: int = 0
     confidence: float = Field(default=0, ge=0, le=100)
     model_used: str | None = None
+
+    @field_validator("actual_volume", "predicted_volume", mode="before")
+    @classmethod
+    def _coerce_volume(cls, v: object) -> int | float | None:
+        """Accept None from LLM outputs gracefully."""
+        if v is None:
+            return None
+        if isinstance(v, (int, float)):
+            return v
+        return 0
 
     @field_validator("confidence", mode="before")
     @classmethod
@@ -29,7 +39,7 @@ class ForecastDeviation(BaseModel):
 class CRMContext(BaseModel):
     """CRM account context surfaced by the CRMIntelligence agent."""
 
-    contract_renewal: str = "N/A"
+    contract_renewal: str | None = "N/A"
     days_to_renewal: int | float = 0
     last_csm_meeting: str | None = None
     open_support_tickets: int = 0

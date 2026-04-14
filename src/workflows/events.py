@@ -47,6 +47,18 @@ class InvestigationHandler(Protocol):
         """Called when a traced tool returns."""
         ...
 
+    async def on_agent_delegated(self, agent_name: str, round_index: int, instruction: str) -> None:
+        """Called when the manager delegates a task to an agent."""
+        ...
+
+    async def on_progress_update(self, next_speaker: str, instruction: str, is_satisfied: bool) -> None:
+        """Called when the manager updates the progress ledger."""
+        ...
+
+    async def on_replanned(self, new_plan: str) -> None:
+        """Called when the manager revises the plan mid-investigation."""
+        ...
+
     async def on_error_recovery(self, agent_count: int, agent_names: list[str]) -> None:
         """Called when the workflow hits an error and recovers partial output."""
         ...

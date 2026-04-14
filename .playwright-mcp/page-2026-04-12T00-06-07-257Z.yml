@@ -1,0 +1,13 @@
+- generic [ref=e5]:
+  - button [ref=e9] [cursor=pointer]:
+    - img
+  - generic [ref=e17]:
+    - img "logo" [ref=e18]
+    - generic [ref=e19]:
+      - textbox "Type your message here..." [active] [ref=e21]
+      - generic [ref=e22]:
+        - generic [ref=e24]:
+          - img
+        - generic [ref=e25]:
+          - button [disabled]:
+            - img

@@ -1,0 +1,82 @@
+- generic [ref=e5]:
+  - button [ref=e9] [cursor=pointer]:
+    - img
+  - generic [ref=e16]:
+    - generic [ref=e20]:
+      - img "Avatar for Churn Risk Orchestrator" [ref=e23]
+      - generic [ref=e24]:
+        - generic [ref=e27]:
+          - heading "Churn Risk Orchestrator" [level=2] [ref=e28]
+          - article [ref=e29]: Multi-Agent Investigation System
+          - article [ref=e30]: "I coordinate a team of AI agents to investigate churn risk for customer accounts. Each agent specializes in a different area:"
+          - table [ref=e33]:
+            - rowgroup [ref=e34]:
+              - row "Agent Role" [ref=e35]:
+                - columnheader "Agent" [ref=e36]
+                - columnheader "Role" [ref=e37]
+            - rowgroup [ref=e38]:
+              - row "📊 ForecastAnalyst Statistical trend & anomaly detection" [ref=e39]:
+                - cell "📊 ForecastAnalyst" [ref=e40]
+                - cell "Statistical trend & anomaly detection" [ref=e41]
+              - row "🏢 CRMIntelligence Internal account & engagement context" [ref=e42]:
+                - cell "🏢 CRMIntelligence" [ref=e43]
+                - cell "Internal account & engagement context" [ref=e44]
+              - row "🌐 ContextResearcher External signals via live web search" [ref=e45]:
+                - cell "🌐 ContextResearcher" [ref=e46]
+                - cell "External signals via live web search" [ref=e47]
+              - row "📋 ReportGenerator Actionable risk report synthesis" [ref=e48]:
+                - cell "📋 ReportGenerator" [ref=e49]
+                - cell "Actionable risk report synthesis" [ref=e50]
+          - article [ref=e51]: You'll see each agent working in real-time as expandable steps. The final report opens in the side panel with full details.
+          - article [ref=e52]: Ready? Click the button below to start an investigation.
+        - generic [ref=e53]:
+          - button "Investigate Contoso Ltd" [disabled]:
+            - img
+            - text: Investigate Contoso Ltd
+    - generic [ref=e61]:
+      - img "Avatar for You" [ref=e64]
+      - article [ref=e69]: Investigate Contoso Ltd for churn risk
+    - generic [ref=e73]:
+      - img "Avatar for Preparing Investigation" [ref=e76]
+      - generic [ref=e79]:
+        - heading "Used Preparing Investigation" [level=3] [ref=e80]:
+          - button "Used Preparing Investigation" [expanded] [ref=e81] [cursor=pointer]:
+            - generic [ref=e82]: Used
+            - text: Preparing Investigation
+            - img [ref=e83]
+        - region [ref=e85]:
+          - article [ref=e91]:
+            - text: Loaded 26 weeks of transaction data for Contoso Ltd (
+            - code [ref=e92]: ACCT-001
+            - text: ). Statistical analysis pre-computed.
+    - generic [ref=e96]:
+      - img "Avatar for Churn Risk Orchestrator" [ref=e99]
+      - generic [ref=e103]:
+        - article [ref=e104]:
+          - text: Starting investigation for Contoso Ltd (
+          - code [ref=e105]: ACCT-001
+          - text: )
+        - article [ref=e106]: Loading 26 weeks of transaction data and pre-computing statistical analysis...
+    - generic [ref=e110]:
+      - img "Avatar for 📋 Investigation Plan" [ref=e113]
+      - heading "Used 📋 Investigation Plan" [level=3] [ref=e117]:
+        - button "Used 📋 Investigation Plan" [ref=e118] [cursor=pointer]:
+          - generic [ref=e119]: Used
+          - text: 📋 Investigation Plan
+          - img [ref=e120]
+    - generic [ref=e125]:
+      - img "Avatar for Churn Risk Orchestrator" [ref=e128]
+      - generic [ref=e129]:
+        - generic [ref=e132]:
+          - article [ref=e133]: Plan Preview
+          - article [ref=e134]: "We are working to address the following user request:"
+          - article [ref=e135]: Investigate churn risk for account ACCT-001 (Contoso Ltd).
+          - article [ref=e136]: This account has been flagged for significant transaction volume decline over the last 26 weeks. …
+          - article [ref=e137]: Expand the step above to read the full plan.
+        - generic [ref=e138]:
+          - button "✅ Approve Plan" [ref=e139] [cursor=pointer]:
+            - img
+            - text: ✅ Approve Plan
+          - button "✏️ Revise Plan" [ref=e140] [cursor=pointer]:
+            - img
+            - text: ✏️ Revise Plan

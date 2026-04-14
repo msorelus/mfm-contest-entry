@@ -1,12 +1,46 @@
-/* MFM Churn Risk Orchestrator — Custom Theme */
+/* MFM Churn Risk Orchestrator — Presentation-Grade Theme */
+
+/* ========== Design tokens ========== */
+:root {
+  --brand: #0078D4;
+  --brand-glow: rgba(0, 120, 212, 0.35);
+  --surface-0: #0D0E12;
+  --surface-1: #14151A;
+  --surface-2: #1A1B22;
+  --surface-3: #22232B;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-medium: rgba(255, 255, 255, 0.10);
+  --text-primary: #F0F0F5;
+  --text-secondary: #8B8FA3;
+  --text-muted: #5C5F72;
+  --risk-critical: #FCA5A5;
+  --risk-critical-bg: rgba(220, 38, 38, 0.12);
+  --risk-critical-border: rgba(220, 38, 38, 0.25);
+  --risk-high: #FCD34D;
+  --risk-high-bg: rgba(245, 158, 11, 0.12);
+  --risk-high-border: rgba(245, 158, 11, 0.25);
+  --risk-medium: #93C5FD;
+  --risk-medium-bg: rgba(0, 120, 212, 0.12);
+  --risk-medium-border: rgba(0, 120, 212, 0.25);
+  --risk-low: #86EFAC;
+  --risk-low-bg: rgba(34, 197, 94, 0.12);
+  --risk-low-border: rgba(34, 197, 94, 0.25);
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
 
 /* ========== Scrollbar ========== */
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
-* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.12) transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.16); }
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.08) transparent; }
 
 /* ========== Hide Chainlit branding ========== */
 
@@ -17,135 +51,576 @@ a[href*="github.com/Chainlit"],
   display: none !important;
 }
 
-/* Hide Readme button in header */
 .p-3.flex.h-\[60px\] .flex.items-center.gap-1 {
   display: none !important;
 }
 
-/* ========== Header bar: transparent gradient ========== */
+/* ========== Ambient background ========== */
 
-/* White at top, fading to transparent — header floats over content */
+body {
+  background: var(--surface-0) !important;
+}
+
+/* Subtle radial glow behind main content */
+body::before {
+  content: '';
+  position: fixed;
+  top: -20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120%;
+  height: 60%;
+  background: radial-gradient(ellipse at center, rgba(0, 120, 212, 0.04) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ========== Header bar: glassmorphism ========== */
+
 .p-3.flex.h-\[60px\] {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, transparent 100%) !important;
-  border-bottom: none !important;
+  background: rgba(13, 14, 18, 0.75) !important;
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  border-bottom: 1px solid var(--border-subtle) !important;
+  transition: background 0.4s ease;
 }
 
-/* ========== Message area padding ========== */
+/* ========== Hide composer ========== */
 
-/* Ensure content stays above the composer — prevents last messages from
-   being visually hidden behind the input area */
+#message-composer {
+  display: none !important;
+}
+
 .overflow-y-auto.flex-grow > .flex.flex-col.flex-grow {
-  padding-bottom: 16px;
+  padding-bottom: 32px;
 }
 
-/* ========== Report card styling ========== */
+/* ========== Layout breathing room ========== */
 
-/* The final report renders as HTML — style it as an elevated card */
+/* Main message column — constrain width for readability, center it */
+.mx-auto.flex.w-full.flex-col {
+  max-width: 860px !important;
+  padding-left: 20px !important;
+  padding-right: 20px !important;
+  box-sizing: border-box !important;
+}
+
+/* ========== Message & avatar spacing ========== */
+
+/* Message rows — ensure avatar doesn't clip container edge */
+.ai-message,
+.human-message {
+  margin-bottom: 20px !important;
+  padding-left: 4px !important;
+}
+
+/* Welcome / main messages — subtle card treatment */
+.ai-message > .flex.flex-col,
+.human-message > .flex.flex-col {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  padding: 20px 24px !important;
+}
+
+/* Human messages — slightly different accent */
+.human-message > .flex.flex-col {
+  background: rgba(0, 120, 212, 0.06) !important;
+  border-color: rgba(0, 120, 212, 0.12) !important;
+}
+
+/* Avatar alignment — vertically center with card padding */
+.ai-message > .relative.flex.shrink-0,
+.human-message > .relative.flex.shrink-0 {
+  margin-top: 22px !important;
+}
+
+/* Steps (agent cards) — spacing between each */
+.step {
+  margin-bottom: 12px !important;
+  margin-left: 8px !important;
+  padding-left: 12px !important;
+  overflow: hidden;
+}
+
+/* Step avatar — ensure it has breathing room */
+.step > img,
+.step > div > img[alt*="Avatar"] {
+  margin-left: 4px;
+}
+
+/* Step inner content — prevent text clipping */
+.step > div {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Inline code blocks (like ACCT-001) — don't force overflow */
+code {
+  word-break: break-word;
+}
+
+/* ========== Global message animation ========== */
+
+@keyframes messageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes subtlePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 8px var(--brand-glow); }
+  50% { box-shadow: 0 0 20px var(--brand-glow); }
+}
+
+/* Every new message/step fades in */
+.step,
+[class*="message"] > div {
+  animation: messageEnter 0.45s var(--ease-out-expo) both;
+}
+
+/* Staggered entrance for consecutive items */
+.step:nth-child(1) { animation-delay: 0ms; }
+.step:nth-child(2) { animation-delay: 60ms; }
+.step:nth-child(3) { animation-delay: 120ms; }
+.step:nth-child(4) { animation-delay: 180ms; }
+.step:nth-child(5) { animation-delay: 240ms; }
+
+/* ========== Step / agent cards ========== */
+
+.step {
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--glass) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.35s var(--ease-out-expo);
+  overflow: hidden;
+}
+
+.step:hover {
+  border-color: var(--border-medium) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
+}
+
+/* Step header — agent name bolder */
+.step button[aria-expanded] {
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+}
+
+/* "Used" prefix in collapsed steps — subtle */
+.step button[aria-expanded] > span:first-child,
+.step button[aria-expanded] > div:first-child {
+  opacity: 0.5;
+  font-weight: 400 !important;
+  font-size: 0.85em;
+}
+
+/* Expand/collapse chevron */
+.step button[aria-expanded] img:last-child {
+  opacity: 0.4;
+  transition: all 0.3s ease;
+}
+
+.step:hover button[aria-expanded] img:last-child {
+  opacity: 0.8;
+}
+
+/* Active step: brand accent glow on left */
+.step[data-open="true"] {
+  border-left: 2px solid var(--brand) !important;
+  box-shadow: inset 3px 0 12px -4px var(--brand-glow);
+}
+
+/* ========== Action buttons — premium feel ========== */
+
+/* Chainlit renders action buttons inside .-ml-1\.5 wrapper.
+   Double-class selector beats Tailwind single-class specificity. */
+.-ml-1\.5 button.text-muted-foreground,
+.flex.items-center.flex-wrap button.text-muted-foreground,
+button[id*="action"] {
+  background: linear-gradient(135deg, rgba(0, 120, 212, 0.18), rgba(0, 120, 212, 0.08)) !important;
+  border: 1px solid rgba(0, 120, 212, 0.3) !important;
+  border-radius: var(--radius-sm) !important;
+  color: #93C5FD !important;
+  font-weight: 500 !important;
+  padding: 8px 16px !important;
+  transition: all 0.3s var(--ease-out-expo) !important;
+  overflow: hidden;
+}
+
+.-ml-1\.5 button.text-muted-foreground:hover,
+.flex.items-center.flex-wrap button.text-muted-foreground:hover,
+button[id*="action"]:hover {
+  background: linear-gradient(135deg, rgba(0, 120, 212, 0.28), rgba(0, 120, 212, 0.15)) !important;
+  border-color: rgba(0, 120, 212, 0.45) !important;
+  box-shadow: 0 0 24px rgba(0, 120, 212, 0.18) !important;
+  transform: translateY(-1px);
+  color: #BFDBFE !important;
+}
+
+.-ml-1\.5 button.text-muted-foreground:active,
+button[id*="action"]:active {
+  transform: translateY(0) scale(0.98) !important;
+  transition-duration: 0.1s !important;
+}
+
+/* Disabled state */
+.-ml-1\.5 button.text-muted-foreground:disabled {
+  opacity: 0.4 !important;
+  cursor: not-allowed !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* The scroll-to-bottom arrow */
+div[class*="absolute"][class*="bottom"] > button {
+  background: var(--surface-3) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 50% !important;
+  opacity: 0.6;
+  transition: all 0.3s ease;
+}
+
+div[class*="absolute"][class*="bottom"] > button:hover {
+  opacity: 1;
+  background: var(--surface-2) !important;
+  border-color: var(--border-medium) !important;
+}
+
+/* ========== Report card (legacy support) ========== */
+
 .report-card {
-  background: #1A1B1F;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 24px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 28px;
   margin: 8px 0;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .report-card h2 {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   font-weight: 600;
-  color: #F0F0F0;
+  color: var(--text-primary);
   margin: 0 0 16px 0;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .report-card .risk-badge {
   display: inline-block;
-  padding: 4px 12px;
+  padding: 5px 14px;
   border-radius: 6px;
   font-weight: 600;
-  font-size: 0.8rem;
-  letter-spacing: 0.05em;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  animation: glowPulse 3s ease-in-out infinite;
 }
 
-.report-card .risk-critical { background: rgba(220, 38, 38, 0.15); color: #FCA5A5; border: 1px solid rgba(220, 38, 38, 0.3); }
-.report-card .risk-high { background: rgba(245, 158, 11, 0.15); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.3); }
-.report-card .risk-medium { background: rgba(0, 120, 212, 0.15); color: #93C5FD; border: 1px solid rgba(0, 120, 212, 0.3); }
-.report-card .risk-low { background: rgba(34, 197, 94, 0.15); color: #86EFAC; border: 1px solid rgba(34, 197, 94, 0.3); }
+.report-card .risk-critical { background: var(--risk-critical-bg); color: var(--risk-critical); border: 1px solid var(--risk-critical-border); --brand-glow: rgba(220, 38, 38, 0.2); }
+.report-card .risk-high { background: var(--risk-high-bg); color: var(--risk-high); border: 1px solid var(--risk-high-border); --brand-glow: rgba(245, 158, 11, 0.2); }
+.report-card .risk-medium { background: var(--risk-medium-bg); color: var(--risk-medium); border: 1px solid var(--risk-medium-border); }
+.report-card .risk-low { background: var(--risk-low-bg); color: var(--risk-low); border: 1px solid var(--risk-low-border); --brand-glow: rgba(34, 197, 94, 0.2); }
 
 .report-card .kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: 10px;
   margin: 16px 0;
 }
 
 .report-card .kpi-item {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px;
-  padding: 12px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  transition: all 0.3s ease;
+}
+
+.report-card .kpi-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-medium);
+  transform: translateY(-1px);
 }
 
 .report-card .kpi-label {
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #8B8FA3;
-  margin-bottom: 4px;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
 }
 
 .report-card .kpi-value {
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 600;
-  color: #F0F0F0;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .report-card .section-title {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #8B8FA3;
-  margin: 20px 0 8px 0;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  margin: 24px 0 10px 0;
   font-weight: 500;
 }
 
 .report-card .recommendation {
-  background: rgba(255, 255, 255, 0.03);
-  border-left: 3px solid #0078D4;
-  padding: 10px 14px;
-  margin: 6px 0;
-  border-radius: 0 6px 6px 0;
-  font-size: 0.9rem;
-  color: #E0E0E0;
-  line-height: 1.5;
+  background: var(--glass);
+  border-left: 3px solid var(--brand);
+  padding: 12px 16px;
+  margin: 8px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-size: 0.88rem;
+  color: #D0D4E8;
+  line-height: 1.6;
+  transition: all 0.3s ease;
+}
+
+.report-card .recommendation:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-left-color: #3B9EFF;
 }
 
 .report-card .rationale {
   color: #A0A4B8;
   font-size: 0.9rem;
-  line-height: 1.6;
-  margin: 8px 0;
+  line-height: 1.7;
+  margin: 10px 0;
 }
 
 .report-card .footer {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 0.8rem;
-  color: #5C5F72;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  color: var(--text-muted);
 }
 
-/* ========== Animations ========== */
+/* ========== Inline markdown report styling ========== */
 
-@keyframes fadeSlideIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Investigation Complete summary message */
+h2:has(+ p > strong) {
+  letter-spacing: -0.02em;
 }
 
-.step { animation: fadeSlideIn 0.3s ease-out; }
+/* ========== Side panel ========== */
+
+/* Style the side panel for the investigation report */
+[class*="side-view"],
+[class*="sideView"] {
+  background: var(--surface-1) !important;
+  border-left: 1px solid var(--border-subtle) !important;
+}
+
+/* Side panel content — nicer typography for the report */
+[class*="side-view"] h1,
+[class*="sideView"] h1 {
+  font-size: 1.3rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+  margin-bottom: 4px !important;
+}
+
+[class*="side-view"] h2,
+[class*="sideView"] h2 {
+  font-size: 1rem !important;
+  color: var(--text-secondary) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500 !important;
+  margin-top: 20px !important;
+}
+
+[class*="side-view"] hr,
+[class*="sideView"] hr {
+  border-color: var(--border-subtle) !important;
+  margin: 16px 0 !important;
+}
+
+/* Side panel tables */
+[class*="side-view"] table,
+[class*="sideView"] table {
+  width: 100% !important;
+  font-size: 0.9rem;
+}
+
+/* ========== New Chat button (top-left pencil) ========== */
+
+button[class*="cursor-pointer"]:first-child {
+  border-radius: var(--radius-sm);
+  transition: all 0.3s ease;
+}
+
+button[class*="cursor-pointer"]:first-child:hover {
+  background: var(--surface-3);
+}
+
+/* ========== Tool call steps (nested) ========== */
+
+.step .step {
+  margin: 4px 8px;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-color: var(--border-subtle) !important;
+  border-radius: var(--radius-sm) !important;
+}
+
+/* ========== Code blocks in collapsed JSON steps ========== */
+
+pre, code {
+  border-radius: var(--radius-sm) !important;
+}
+
+pre {
+  background: var(--surface-1) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+/* ========== Welcome message table styling ========== */
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  width: 100%;
+}
+
+th {
+  background: var(--surface-3) !important;
+  color: var(--text-secondary) !important;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 500;
+  padding: 10px 14px !important;
+}
+
+td {
+  background: var(--surface-2) !important;
+  padding: 10px 14px !important;
+  border-top: 1px solid var(--border-subtle) !important;
+}
+
+tr:hover td {
+  background: var(--surface-3) !important;
+}
+
+/* ========== Streaming dots animation ========== */
+
+@keyframes streamBlink {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* ========== Typography refinements ========== */
+
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+em {
+  color: var(--text-secondary);
+}
+
+h2 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
 
 /* ========== Selection ========== */
 
 ::selection {
   background: rgba(0, 120, 212, 0.3);
   color: inherit;
+}
+
+/* ========== Loading / progress state ========== */
+
+/* Active streaming step — animated gradient shimmer on top edge */
+.step[data-loading="true"],
+.step[data-open="true"] {
+  position: relative;
+}
+
+.step[data-open="true"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--brand) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 2s ease-in-out infinite;
+  opacity: 0.7;
+  z-index: 1;
+}
+
+/* Collapsed steps — no shimmer */
+.step:not([data-open="true"])::before {
+  display: none;
+}
+
+/* ========== Scroll-to-bottom arrow — minimal ========== */
+
+/* Fade it down so it doesn't distract, show on hover */
+div[class*="absolute"][class*="bottom"] {
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+
+div[class*="absolute"][class*="bottom"]:hover {
+  opacity: 0.8;
+}
+
+/* ========== Smooth expand/collapse ========== */
+
+.step > div {
+  transition: all 0.35s var(--ease-out-expo);
+}
+
+/* ========== Focus states ========== */
+
+button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ========== Responsive ========== */
+
+@media (max-width: 768px) {
+  .report-card .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

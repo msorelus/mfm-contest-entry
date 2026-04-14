@@ -1,6 +1,7 @@
 """Teams Adaptive Card builder and webhook delivery."""
 
 import json
+import logging
 import re
 from pathlib import Path
 
@@ -8,6 +9,8 @@ import httpx
 from pydantic import ValidationError
 
 from src.delivery.models import ChurnRiskReport
+
+logger = logging.getLogger(__name__)
 
 
 TEMPLATE_PATH = Path(__file__).parent / "card_template.json"
@@ -167,8 +170,7 @@ async def send_to_teams(card: dict, webhook_url: str) -> bool:
     Returns True on success (200 or 202), False on failure.
     """
     if not webhook_url or webhook_url.startswith("https://your-org"):
-        print("⚠️  Teams webhook not configured — skipping delivery.")
-        print("   Set TEAMS_WEBHOOK_URL in .env to enable.")
+        logger.info("Teams webhook not configured — skipping delivery.")
         return False
 
     payload = {
@@ -190,11 +192,11 @@ async def send_to_teams(card: dict, webhook_url: str) -> bool:
                 timeout=30.0,
             )
             if resp.status_code in (200, 202):
-                print("✅ Adaptive Card delivered to Teams successfully!")
+                logger.info("Adaptive Card delivered to Teams successfully.")
                 return True
             else:
-                print(f"❌ Teams webhook returned {resp.status_code}: {resp.text}")
+                logger.warning("Teams webhook returned %s: %s", resp.status_code, resp.text)
                 return False
         except httpx.HTTPError as e:
-            print(f"❌ Teams delivery failed: {e}")
+            logger.warning("Teams delivery failed: %s", e)
             return False

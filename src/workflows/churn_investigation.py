@@ -10,6 +10,7 @@ from agent_framework import AgentResponseUpdate, Message, WorkflowEvent
 from agent_framework.exceptions import ChatClientException
 from agent_framework.foundry import FoundryChatClient
 from agent_framework.orchestrations import (
+    GroupChatRequestSentEvent,
     MagenticBuilder,
     MagenticPlanReviewRequest,
     MagenticPlanReviewResponse,
@@ -405,6 +406,36 @@ async def run_investigation_chat(
                     and event.request_type is MagenticPlanReviewRequest
                 ):
                     pending_request = event
+
+                # --- Orchestrator events (plan, progress, replan) ---
+                elif event.type == "magentic_orchestrator":
+                    orch_event = event.data
+                    if hasattr(orch_event, 'event_type'):
+                        etype = orch_event.event_type.name
+                        if etype == "PROGRESS_LEDGER_UPDATED" and isinstance(
+                            orch_event.content, MagenticProgressLedger
+                        ):
+                            ledger = orch_event.content
+                            next_spk = ledger.next_speaker.answer if ledger.next_speaker else ""
+                            instr = ledger.instruction_or_question.answer if ledger.instruction_or_question else ""
+                            satisfied = ledger.is_request_satisfied.answer if ledger.is_request_satisfied else False
+                            await handler.on_progress_update(
+                                str(next_spk), str(instr), bool(satisfied)
+                            )
+                        elif etype == "REPLANNED" and isinstance(
+                            orch_event.content, Message
+                        ):
+                            await handler.on_replanned(orch_event.content.text)
+
+                # --- Agent delegation (group chat request sent) ---
+                elif event.type == "group_chat" and isinstance(
+                    event.data, GroupChatRequestSentEvent
+                ):
+                    await handler.on_agent_delegated(
+                        event.data.participant_name,
+                        event.data.round_index,
+                        "",
+                    )
 
                 # --- Final output ---
                 elif event.type == "output":

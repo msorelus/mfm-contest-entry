@@ -1,8 +1,10 @@
-/* MFM Churn Risk Orchestrator — Runtime UI */
+/* MFM Churn Risk Orchestrator — Runtime UI (Presentation Grade) */
 (function () {
+  "use strict";
+
   document.title = "Churn Risk Orchestrator";
 
-  // Custom favicon
+  // --- Custom favicon ---
   var link = document.querySelector("link[rel~='icon']");
   if (link) { link.href = "/public/favicon.svg"; }
   else {
@@ -12,12 +14,10 @@
     document.head.appendChild(link);
   }
 
-  // --- Find scroll container ---
+  // --- Smooth scroll helper ---
   function getScrollContainer() {
-    // Target the outer scrollable: div.relative.flex.flex-col...overflow-y-auto
     var el = document.querySelector(".relative.flex.flex-col.flex-grow.overflow-y-auto");
     if (el && el.clientHeight > 100) return el;
-    // Fallback
     var all = document.querySelectorAll(".overflow-y-auto.flex-grow");
     for (var i = 0; i < all.length; i++) {
       if (all[i].clientHeight > 100) return all[i];
@@ -25,18 +25,21 @@
     return null;
   }
 
-  // --- Debounced scroll to bottom ---
   var scrollTimer = null;
   function scrollToBottom() {
-    if (scrollTimer) return; // Already scheduled
+    if (scrollTimer) return;
     scrollTimer = setTimeout(function () {
       scrollTimer = null;
       var c = getScrollContainer();
-      if (c) c.scrollTop = c.scrollHeight;
-    }, 50);
+      if (c) {
+        c.scrollTo({
+          top: c.scrollHeight,
+          behavior: "smooth"
+        });
+      }
+    }, 80);
   }
 
-  // --- Check if action buttons are waiting for user ---
   function hasActionButtons() {
     var btns = document.querySelectorAll("button");
     for (var i = 0; i < btns.length; i++) {
@@ -48,17 +51,46 @@
     return false;
   }
 
-  // --- MutationObserver auto-scroll ---
+  // --- Intersection Observer for staggered entrance ---
+  var entranceObserver = null;
+  function setupEntranceObserver() {
+    if (!("IntersectionObserver" in window)) return;
+    entranceObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("cl-visible");
+          entranceObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1 });
+  }
+
+  function observeNewElements(root) {
+    if (!entranceObserver) return;
+    var steps = root.querySelectorAll(".step:not(.cl-observed)");
+    steps.forEach(function (el) {
+      el.classList.add("cl-observed");
+      entranceObserver.observe(el);
+    });
+  }
+
+  // --- MutationObserver: auto-scroll + entrance ---
   function startObserver() {
     var c = getScrollContainer();
     if (!c) { setTimeout(startObserver, 500); return; }
 
+    setupEntranceObserver();
+
     new MutationObserver(function () {
       if (!hasActionButtons()) scrollToBottom();
+      observeNewElements(c);
     }).observe(c, { childList: true, subtree: true, characterData: true });
+
+    // Initial observation
+    observeNewElements(c);
   }
 
-  // Polling backup
+  // --- Polling backup ---
   var lastHeight = 0;
   setInterval(function () {
     var c = getScrollContainer();
@@ -67,11 +99,12 @@
       lastHeight = c.scrollHeight;
       scrollToBottom();
     }
-  }, 300);
+  }, 400);
 
+  // --- Init ---
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { setTimeout(startObserver, 1500); });
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(startObserver, 1200); });
   } else {
-    setTimeout(startObserver, 1500);
+    setTimeout(startObserver, 1200);
   }
 })();

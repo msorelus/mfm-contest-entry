@@ -26,8 +26,8 @@ def test_load_transaction_csv_invalid_account():
 def test_load_account_metadata():
     meta = load_account_metadata("ACCT-001")
     assert meta is not None
-    assert meta["account_name"] == "Contoso Ltd"
-    assert meta["industry"] == "Financial Services"
+    assert meta["account_name"] == "OpenAI"
+    assert meta["industry"] == "AI / Technology"
 
 
 def test_load_account_metadata_invalid():
